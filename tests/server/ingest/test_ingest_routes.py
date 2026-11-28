@@ -5,11 +5,13 @@ from random import random
 from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
+from llama_index.core.embeddings import MockEmbedding
 
 from private_gpt.components.broker.broker_component import BrokerComponent
 from private_gpt.components.ingestion.ingestion_scheduler import (
     IngestionSchedulerFactory,
 )
+from private_gpt.components.node_store.node_store_component import NodeStoreComponent
 from private_gpt.components.storage.s3_helper import S3Helper
 from private_gpt.di import set_global_injector
 from private_gpt.server.ingest.ingest_router import (
@@ -267,6 +269,54 @@ def test_list_metadata(test_client: TestClient, ingest_helper: IngestHelper) -> 
 
     # Delete the created temp file
     ingest_helper.delete_file(collection, "random_metadata")
+
+
+def test_list_keeps_artifacts_after_one_without_nodes(
+    test_client: TestClient, injector: MockInjector
+) -> None:
+    collection = str(uuid.uuid4())
+
+    def ingest(artifact: str, text: str) -> int:
+        response = test_client.post(
+            "/v1/artifacts/ingest",
+            json={
+                "metadata": {},
+                "input": {"type": "text", "value": text},
+                "collection": collection,
+                "artifact": artifact,
+            },
+        )
+        return response.status_code
+
+    for artifact in ("first", "second", "third"):
+        assert ingest(artifact, f"Notes for {artifact}.") == 200
+
+    # A re-ingestion that fails while embedding removes the old nodes of
+    # "second" but leaves its index populated
+    with patch.object(
+        MockEmbedding,
+        "_get_text_embeddings",
+        side_effect=RuntimeError("embedding service unavailable"),
+    ):
+        assert ingest("second", "Updated notes for second.") == 500
+
+    node_store = injector.get(NodeStoreComponent)
+    assert not node_store.filtered_nodes(collection, artifacts=["second"])
+
+    # List the artifact without nodes first, whatever the set order is
+    list_artifact_ids = node_store.get_list_of_artifact_ids
+    with patch.object(
+        node_store,
+        "get_list_of_artifact_ids",
+        side_effect=lambda *args, **kwargs: sorted(
+            list_artifact_ids(*args, **kwargs), key=lambda a: a != "second"
+        ),
+    ):
+        response = test_client.get(f"/v1/artifacts/list?collection={collection}")
+
+    assert response.status_code == 200
+    listed = {item["artifact"] for item in response.json()["data"]}
+    assert listed == {"first", "third"}
 
 
 def test_delete(test_client: TestClient, ingest_helper: IngestHelper) -> None:

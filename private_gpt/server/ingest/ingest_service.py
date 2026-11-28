@@ -185,7 +185,9 @@ class IngestService:
                 limit=1,
             )
             if not nodes:
-                return
+                # Nothing stored for this artifact, e.g. a re-ingestion that failed
+                # after its old nodes were removed. Keep listing the other artifacts
+                continue
 
             sample_node = nodes[0]
             if isinstance(sample_node, TreeNode) and sample_node.root_id:
