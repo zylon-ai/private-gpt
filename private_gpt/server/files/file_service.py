@@ -599,7 +599,7 @@ class FileService:
         self, scope: str, namespace: str, path: str
     ) -> DeletedFile:
         target = self._resolve_ns_path(namespace, scope, path)
-        if not target.exists():
+        if not target.is_file():
             raise HTTPException(status_code=404, detail=f"File not found: {path!r}")
         target.unlink()
         return DeletedFile(id=path)
