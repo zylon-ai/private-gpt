@@ -103,6 +103,10 @@ class EmbeddingComponent:
                     f"Default model '{self._default_model_id}' not found in registered models"
                 )
 
+            default_embedding = self.registry.get(self._default_model_id)
+            if default_embedding and not self.registry.get(EmbeddingRegistry.default()):
+                self.registry.register(EmbeddingRegistry.default(), default_embedding)
+
             logger.info("Set default model to '%s'", self._default_model_id)
 
     def get_embed(self, model_id: str | None = None) -> BaseEmbedding:
