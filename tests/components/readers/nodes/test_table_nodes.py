@@ -779,3 +779,15 @@ def test_table_row_mixed_node_types_in_table() -> None:
     assert not row1.is_last_row()
     assert not row2.is_first_row()
     assert row2.is_last_row()
+
+
+def test_table_row_with_date_outside_python_datetime_renders() -> None:
+    # "0000-01-01" matches a date pattern and pandas reads it as a Timestamp
+    # of year 0, which Python's datetime can't hold: strftime raised, so every
+    # content of the row, and its hash, failed.
+    stored = TableRowNode(header=["Date", "Name"], content=["0000-01-01", "Ana"])
+    row = TableRowNode.from_dict(stored.dict())
+
+    assert row.get_content(TreeMetadataMode.NONE) == "| 0000-01-01 | Ana |\n"
+    assert row.get_content(TreeMetadataMode.EMBED) == "Date: 0000-01-01, Name: Ana\n"
+    assert row.hash
