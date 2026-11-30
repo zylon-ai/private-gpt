@@ -21,7 +21,10 @@ class DocumentRootNodeV2(DocumentRootNode):
         def serialization(node: TreeNode) -> dict[str, Any]:
             return {
                 "id_": node.id_,
-                "type": node.get_type(),
+                # A partial (a root read back) stands for a node of its `type`.
+                "type": node.type
+                if isinstance(node, PartialNode)
+                else node.get_type(),
                 "version": node.version(),
                 "idx": node.idx,
                 "abs_idx": node.abs_idx,

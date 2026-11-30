@@ -25,7 +25,12 @@ def format_datetime_value(value: Any) -> Any:
         if pd.isna(ts) or ts is pd.NaT:
             return value
         if ts == ts.normalize():
-            return ts.strftime("%Y-%m-%d")
+            try:
+                return ts.strftime("%Y-%m-%d")
+            except NotImplementedError:
+                # Outside Python's datetime (year 0, which pandas reads from
+                # "0000-01-01"): built from its components, as pandas advises.
+                return f"{ts.year:04d}-{ts.month:02d}-{ts.day:02d}"
     return value
 
 
