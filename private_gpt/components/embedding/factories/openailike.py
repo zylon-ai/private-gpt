@@ -1,6 +1,7 @@
 from llama_index.core.base.embeddings.base import BaseEmbedding
 
 from private_gpt.components.embedding.factories.base import EmbeddingFactory
+from private_gpt.components.embedding.factories.openai import batch_size_kwargs
 from private_gpt.settings.settings import EmbeddingModelConfig, Settings
 from private_gpt.utils.dependencies import format_missing_dependency_message
 
@@ -38,5 +39,6 @@ class OpenAILikeEmbeddingFactory(EmbeddingFactory):
             api_base=api_base,
             api_key=api_key,
             model_name=model,
+            **batch_size_kwargs(model_config),
         )
         return embedding_model, model_config.name

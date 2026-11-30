@@ -57,6 +57,13 @@ class EmbeddingComponent:
                 "or it was impossible to discover any models from the API"
             )
 
+        if EmbeddingRegistry.default() in self.embed_models:
+            raise ValueError(
+                f"The model name '{EmbeddingRegistry.default()}' is reserved: it is "
+                "the alias of the default model. Rename the model and set "
+                "embedding.default_model to it."
+            )
+
         for model_id, model_config in self.embed_models.items():
             try:
                 logger.info(
@@ -95,6 +102,10 @@ class EmbeddingComponent:
                 raise ValueError(
                     f"Default model '{self._default_model_id}' not found in registered models"
                 )
+
+            default_embedding = self.registry.get(self._default_model_id)
+            if default_embedding and not self.registry.get(EmbeddingRegistry.default()):
+                self.registry.register(EmbeddingRegistry.default(), default_embedding)
 
             logger.info("Set default model to '%s'", self._default_model_id)
 
