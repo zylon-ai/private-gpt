@@ -209,10 +209,23 @@ class S3ObjectStorage(ObjectStorage):
                 mime_type=file.mime_type,
             )
 
+    @staticmethod
+    def _folder_prefix(prefix: str) -> str:
+        """The S3 ``Prefix`` that lists the folder *prefix* names.
+
+        S3 matches a prefix as raw text, so ``uploads/a`` would also match
+        ``uploads/ab/...``. A prefix here is a folder (``uploads/{scope}``,
+        ``skills/{collection}/{skill}/{version}``), so it is listed with its
+        trailing ``/``. An empty prefix stays the whole bucket.
+        """
+        if not prefix or prefix.endswith("/"):
+            return prefix
+        return f"{prefix}/"
+
     async def delete_prefix(self, prefix: str) -> None:
         keys = await self._s3_helper.async_list_objects_by_prefix(
             bucket_name=self._bucket_name,
-            prefix=prefix,
+            prefix=self._folder_prefix(prefix),
         )
         for key in keys:
             await self._s3_helper.async_remove_file_from_s3(
@@ -226,11 +239,12 @@ class S3ObjectStorage(ObjectStorage):
         return binary.read()
 
     async def list_files(self, prefix: str) -> list[str]:
+        folder = self._folder_prefix(prefix)
         keys = await self._s3_helper.async_list_objects_by_prefix(
             bucket_name=self._bucket_name,
-            prefix=prefix,
+            prefix=folder,
         )
-        return [key[len(prefix) :].lstrip("/") for key in keys]
+        return [key[len(folder) :].lstrip("/") for key in keys]
 
     async def write_file(
         self,
@@ -254,13 +268,14 @@ class S3ObjectStorage(ObjectStorage):
         return self._file_info(path, meta)
 
     async def list_files_meta(self, prefix: str) -> list[FileInfo]:
+        folder = self._folder_prefix(prefix)
         keys = await self._s3_helper.async_list_objects_by_prefix(
             bucket_name=self._bucket_name,
-            prefix=prefix,
+            prefix=folder,
         )
         results: list[FileInfo] = []
         for key in keys:
-            relative_path = key[len(prefix) :].lstrip("/")
+            relative_path = key[len(folder) :].lstrip("/")
             if not relative_path:
                 continue
             meta = await self._s3_helper.async_head_object(self._bucket_name, key)
