@@ -6,6 +6,13 @@ from private_gpt.settings.settings import EmbeddingModelConfig, Settings
 from private_gpt.utils.dependencies import format_missing_dependency_message
 
 
+def batch_size_kwargs(model_config: EmbeddingModelConfig) -> dict[str, int]:
+    """The client's batch size when the model sets one, else the client's own."""
+    if model_config.embedding_batch_size:
+        return {"embed_batch_size": model_config.embedding_batch_size}
+    return {}
+
+
 class OpenAIGPTEmbeddingFactory(EmbeddingFactory):
     def __init__(self, settings: Settings) -> None:
         super().__init__(settings)
@@ -35,6 +42,7 @@ class OpenAIGPTEmbeddingFactory(EmbeddingFactory):
             api_base=api_base,
             api_key=api_key,
             model=model,
+            **batch_size_kwargs(model_config),
         )
         return embedding_model, model_config.name
 
