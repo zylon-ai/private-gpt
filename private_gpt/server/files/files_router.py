@@ -91,7 +91,9 @@ async def upload_file(
 ) -> FileMetadata:
     service: FileService = request.state.injector.get(FileService)
     if service._ns_uses_storage(namespace):
-        return await service.upload_file(scope_id=scope_id, upload=file, path=path)
+        return await service.upload_file(
+            scope_id=scope_id, upload=file, path=path, namespace=namespace
+        )
     content_bytes = await file.read()
     return await service.write_file_to_namespace(
         namespace=namespace,
@@ -145,7 +147,11 @@ async def put_file(
     mime_type = request.headers.get("content-type")
     if service._ns_uses_storage(namespace):
         return await service.put_file(
-            scope_id=scope_id, path=file_id, content=content, mime_type=mime_type
+            scope_id=scope_id,
+            path=file_id,
+            content=content,
+            mime_type=mime_type,
+            namespace=namespace,
         )
     return await service.write_file_to_namespace(
         namespace=namespace,

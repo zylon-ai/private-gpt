@@ -181,7 +181,11 @@ class FileService:
         )
 
     async def upload_file(
-        self, scope_id: str, upload: UploadFile, path: str | None = None
+        self,
+        scope_id: str,
+        upload: UploadFile,
+        path: str | None = None,
+        namespace: str = "session",
     ) -> FileMetadata:
         self._validate_session_scope(scope_id)
         storage = self._require_storage()
@@ -199,7 +203,7 @@ class FileService:
                 status_code=500, detail="File written but could not be read back."
             )
         file_info = file_info.model_copy(update={"path": f"{folder}/{rel_path}"})
-        return self._to_metadata(file_info, scope_id)
+        return self._to_metadata(file_info, scope_id, namespace)
 
     async def put_file(
         self,
@@ -207,6 +211,7 @@ class FileService:
         path: str,
         content: bytes,
         mime_type: str | None = None,
+        namespace: str = "session",
     ) -> FileMetadata:
         """S3/blob-style put-object: store *content* at an arbitrary session key.
 
@@ -230,7 +235,7 @@ class FileService:
                 status_code=500, detail="File written but could not be read back."
             )
         file_info = file_info.model_copy(update={"path": f"{folder}/{rel_path}"})
-        return self._to_metadata(file_info, scope_id)
+        return self._to_metadata(file_info, scope_id, namespace)
 
     async def list_files(
         self,
