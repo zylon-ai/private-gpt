@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime
@@ -10,6 +11,7 @@ from typing import TYPE_CHECKING
 import magic  # ty:ignore[unresolved-import]
 from anyio import to_thread
 
+from private_gpt.components.filesystems.path_resolver import PathEscapeError
 from private_gpt.components.storage.models import FileInfo
 
 if TYPE_CHECKING:
@@ -63,12 +65,28 @@ class LocalObjectStorage(ObjectStorage):
     def __init__(self, root_path: str) -> None:
         self._root_path = root_path
 
+    def _contained(self, prefix: str, path: str = "") -> Path:
+        """Return ``root / prefix / path``, refusing a target outside the root.
+
+        Prefixes and paths come from request values (a session scope, a decoded
+        file ID). ``..`` segments, an absolute part (which replaces everything
+        joined before it) and a symlink leaving the root would otherwise read,
+        write or delete files the storage does not own.
+        """
+        joined = Path(self._root_path) / prefix / path
+        root = os.path.realpath(self._root_path)
+        if not Path(os.path.realpath(joined)).is_relative_to(root):
+            raise PathEscapeError(
+                f"Storage path {str(Path(prefix) / path)!r} is outside the storage root."
+            )
+        return joined
+
     async def write_bundle(self, prefix: str, files: list[StoredFile]) -> None:
         await to_thread.run_sync(self._write_bundle_sync, prefix, files)
 
     def _write_bundle_sync(self, prefix: str, files: list[StoredFile]) -> None:
         for file in files:
-            destination = Path(self._root_path) / prefix / file.path
+            destination = self._contained(prefix, file.path)
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(file.content)
 
@@ -76,7 +94,7 @@ class LocalObjectStorage(ObjectStorage):
         await to_thread.run_sync(self._delete_prefix_sync, prefix)
 
     def _delete_prefix_sync(self, prefix: str) -> None:
-        path = Path(self._root_path) / prefix
+        path = self._contained(prefix)
         if path.exists():
             shutil.rmtree(path)
 
@@ -84,14 +102,14 @@ class LocalObjectStorage(ObjectStorage):
         return await to_thread.run_sync(self._read_file_sync, prefix, path)
 
     def _read_file_sync(self, prefix: str, path: str) -> bytes:
-        target = Path(self._root_path) / prefix / path
+        target = self._contained(prefix, path)
         return target.read_bytes()
 
     async def list_files(self, prefix: str) -> list[str]:
         return await to_thread.run_sync(self._list_files_sync, prefix)
 
     def _list_files_sync(self, prefix: str) -> list[str]:
-        root = Path(self._root_path) / prefix
+        root = self._contained(prefix)
         if not root.exists():
             return []
         return [str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()]
@@ -106,7 +124,7 @@ class LocalObjectStorage(ObjectStorage):
         await to_thread.run_sync(self._write_file_sync, prefix, path, content)
 
     def _write_file_sync(self, prefix: str, path: str, content: bytes) -> None:
-        dest = Path(self._root_path) / prefix / path
+        dest = self._contained(prefix, path)
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(content)
 
@@ -114,7 +132,7 @@ class LocalObjectStorage(ObjectStorage):
         return await to_thread.run_sync(self._stat_file_sync, prefix, path)
 
     def _stat_file_sync(self, prefix: str, path: str) -> FileInfo | None:
-        target = Path(self._root_path) / prefix / path
+        target = self._contained(prefix, path)
         if not target.exists() or not target.is_file():
             return None
         stat = target.stat()
@@ -138,7 +156,7 @@ class LocalObjectStorage(ObjectStorage):
         return await to_thread.run_sync(self._list_files_meta_sync, prefix)
 
     def _list_files_meta_sync(self, prefix: str) -> list[FileInfo]:
-        root = Path(self._root_path) / prefix
+        root = self._contained(prefix)
         if not root.exists():
             return []
         results: list[FileInfo] = []
@@ -169,7 +187,7 @@ class LocalObjectStorage(ObjectStorage):
         return await to_thread.run_sync(self._delete_file_sync, prefix, path)
 
     def _delete_file_sync(self, prefix: str, path: str) -> bool:
-        target = Path(self._root_path) / prefix / path
+        target = self._contained(prefix, path)
         if not target.exists():
             return False
         target.unlink()

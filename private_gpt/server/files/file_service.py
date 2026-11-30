@@ -18,6 +18,7 @@ from private_gpt.components.filesystems.path_resolver import (
     InvalidPathError,
     PathEscapeError,
     PathResolver,
+    _validate_scope,
 )
 from private_gpt.components.storage.storage_component import StorageComponent
 from private_gpt.server.files.file_models import (
@@ -118,6 +119,36 @@ class FileService:
     def _require_storage(self) -> ObjectStorage:
         return self._storage
 
+    @staticmethod
+    def _validate_session_scope(scope_id: str) -> None:
+        """Reject a scope that is not one path segment.
+
+        The session layout puts the scope inside a storage prefix
+        (``uploads/{scope_id}``), so a scope such as ``../../x`` would name
+        files outside the storage root. Same rule and same 400 as the directory
+        namespaces get from PathResolver.
+        """
+        try:
+            _validate_scope(scope_id)
+        except InvalidPathError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @staticmethod
+    async def _stat_inside_storage(
+        storage: ObjectStorage, prefix: str, filename: str
+    ) -> FileInfo | None:
+        """Stat a file named by a decoded file ID.
+
+        An ID can decode to a key the store does not own: an absolute key
+        (``/mnt/user-data/uploads//etc/hosts``) or a path outside the session
+        layout (``/etc/hosts``). The store refuses those; to the client the
+        file does not exist, as for any other ID it cannot find.
+        """
+        try:
+            return await storage.stat_file(prefix, filename)
+        except PathEscapeError:
+            return None
+
     def _uploads_prefix(self, scope_id: str) -> str:
         return f"uploads/{scope_id}"
 
@@ -152,6 +183,7 @@ class FileService:
     async def upload_file(
         self, scope_id: str, upload: UploadFile, path: str | None = None
     ) -> FileMetadata:
+        self._validate_session_scope(scope_id)
         storage = self._require_storage()
         content = await upload.read()
         filename = upload.filename or "upload"
@@ -184,6 +216,7 @@ class FileService:
         ``/mnt/user-data/outputs/``; a leading ``workspace/`` segment selects the
         agent's working directory (``/home/agent/workspace/``).
         """
+        self._validate_session_scope(scope_id)
         storage = self._require_storage()
         folder, rel_path = self._split_session_target(path=path, fallback="upload")
         prefix = f"{folder}/{scope_id}"
@@ -218,6 +251,7 @@ class FileService:
         if not self._ns_uses_storage(namespace):
             return await self._list_namespace_files(scope_id, namespace, limit, prefix)
 
+        self._validate_session_scope(scope_id)
         storage = self._require_storage()
         norm_prefix = (prefix or "").strip().lstrip("/")
 
@@ -289,6 +323,7 @@ class FileService:
 
         storage = self._require_storage()
         try:
+            self._validate_session_scope(scope_id)
             folder, rel_path = self._split_session_target(path=path, fallback="upload")
         except HTTPException:
             return False
@@ -303,13 +338,14 @@ class FileService:
         if not self._ns_uses_storage(namespace):
             return await self._stat_namespace_file(scope_id, namespace, file_id)
 
+        self._validate_session_scope(scope_id)
         storage = self._require_storage()
         canonical = _decode_file_id(file_id)
         storage_path = canonical_to_storage_path(canonical)
         self._validate_file_id(storage_path)
         folder, filename = storage_path.split("/", 1)
         prefix = self._prefix_for_path(storage_path, scope_id)
-        file_info = await storage.stat_file(prefix, filename)
+        file_info = await self._stat_inside_storage(storage, prefix, filename)
         if file_info is None:
             raise HTTPException(status_code=404, detail=f"File '{file_id}' not found.")
         file_info = file_info.model_copy(update={"path": f"{folder}/{filename}"})
@@ -325,13 +361,14 @@ class FileService:
         if not self._ns_uses_storage(namespace):
             return await self._read_namespace_file(scope_id, namespace, file_id)
 
+        self._validate_session_scope(scope_id)
         storage = self._require_storage()
         canonical = _decode_file_id(file_id)
         storage_path = canonical_to_storage_path(canonical)
         self._validate_file_id(storage_path)
         _folder, filename = storage_path.split("/", 1)
         prefix = self._prefix_for_path(storage_path, scope_id)
-        file_info = await storage.stat_file(prefix, filename)
+        file_info = await self._stat_inside_storage(storage, prefix, filename)
         if file_info is None:
             raise HTTPException(status_code=404, detail=f"File '{file_id}' not found.")
         content = await storage.read_file(prefix, filename)
@@ -347,6 +384,7 @@ class FileService:
         if not self._ns_uses_storage(namespace):
             return await self._delete_namespace_file(scope_id, namespace, file_id)
 
+        self._validate_session_scope(scope_id)
         storage = self._require_storage()
         canonical = _decode_file_id(file_id)
         storage_path = canonical_to_storage_path(canonical)
@@ -366,7 +404,12 @@ class FileService:
                 detail=f"File '{file_id}' not found.",
             )
 
-        deleted = await storage.delete_file(prefix, filename)
+        try:
+            deleted = await storage.delete_file(prefix, filename)
+        except PathEscapeError:
+            # Same answer as a file the store does not hold, see
+            # _stat_inside_storage.
+            deleted = False
         if not deleted:
             raise HTTPException(
                 status_code=404,
@@ -396,6 +439,7 @@ class FileService:
                 status_code=400,
                 detail="prefix must be non-empty for bulk delete.",
             )
+        self._validate_session_scope(scope_id)
         storage = self._require_storage()
         uploads = await storage.list_files_meta(self._uploads_prefix(scope_id))
         targets = [fi.path for fi in uploads if fi.path.startswith(norm)]
