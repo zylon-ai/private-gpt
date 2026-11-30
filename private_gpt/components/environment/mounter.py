@@ -85,7 +85,11 @@ class LocalDirMounter(LayoutMounter):
         layout: Sequence[SessionMountDef] = DEFAULT_SESSION_LAYOUT,
     ) -> None:
         super().__init__(layout)
-        self._base = base
+        # Absolute, whatever the root is written as: the local sandbox writes
+        # these folders into commands that run in the session's workspace, so
+        # a relative one would be read from there, not from this process's
+        # working directory.
+        self._base = base.absolute()
 
     def ensure_ready(self) -> None:
         self._base.mkdir(parents=True, exist_ok=True)
