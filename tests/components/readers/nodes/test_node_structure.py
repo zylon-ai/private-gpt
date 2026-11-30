@@ -869,3 +869,19 @@ def test_partial_node() -> None:
 
     partial_node2 = PartialNode.from_partial_dict(dict)
     compare_nodes(partial_node2, root)
+
+
+def test_document_node_v2_stored_again_keeps_types() -> None:
+    # A root read back holds its skeleton as partial nodes; storing it again
+    # wrote each one as "PartialNode-v1" instead of the type it stands for.
+    root = DocumentRootNodeV2()
+    section = SectionNode(text="# Title")
+    section.add_child(TextNode(text="Body"))
+    root.add_child(section)
+    root.update_references()
+
+    read_back = DocumentRootNodeV2.from_dict(root.dict())
+    stored_again = DocumentRootNodeV2.from_dict(read_back.dict())
+
+    types = [node.type for node in stored_again.flatten() if node is not stored_again]
+    assert types == [SectionNode.get_type(), TextNode.get_type()]
