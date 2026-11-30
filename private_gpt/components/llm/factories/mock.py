@@ -11,7 +11,7 @@ class MockLLMFactory(LLMFactory):
     def _create_llm(
         self, model_config: LLMModelConfig, tokenizer: TokenizerBase | None = None
     ) -> tuple[LLM, str | None]:
-        return FunctionCallingLLMMock(), "mock"
+        return FunctionCallingLLMMock(), model_config.alias
 
     def load_tokenizer(
         self, model_config: LLMModelConfig, raise_exception: bool = True
