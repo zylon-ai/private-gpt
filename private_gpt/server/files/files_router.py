@@ -1,7 +1,8 @@
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Body, Depends, File, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
 
 from private_gpt.server.files.file_models import (
@@ -121,6 +122,27 @@ async def upload_file(
         404: {"description": "Namespace not found."},
         503: {"description": "Files API not configured (session namespace not set)."},
     },
+    # The body is read raw in the handler (see below), so it is described here.
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "description": "Request payload.",
+            "content": {
+                "application/octet-stream": {
+                    "schema": {
+                        "type": "string",
+                        "contentMediaType": "application/octet-stream",
+                        "description": (
+                            "Raw file bytes stored at the key (S3/blob-style "
+                            "put-object). The media type is taken from the "
+                            "request Content-Type header."
+                        ),
+                        "title": "Content",
+                    }
+                }
+            },
+        }
+    },
 )
 async def put_file(
     request: Request,
@@ -135,14 +157,23 @@ async def put_file(
         description="Namespace for the file. Defaults to 'session'.",
         examples=["session"],
     ),
-    content: bytes = Body(
-        ...,
-        description=(
-            "Raw file bytes stored at the key (S3/blob-style put-object). "
-            "The media type is taken from the request Content-Type header."
-        ),
-    ),
 ) -> FileMetadata:
+    # The raw body, whatever its Content-Type. Declared as `bytes = Body(...)`
+    # FastAPI JSON-decodes a body sent as `application/json` or `+json`: a JSON
+    # string lost its quotes and any other JSON document was refused.
+    content = await request.body()
+    if not content:
+        # The answer `Body(...)` gave a missing body: an empty PUT is refused.
+        raise RequestValidationError(
+            [
+                {
+                    "type": "missing",
+                    "loc": ("body",),
+                    "msg": "Field required",
+                    "input": None,
+                }
+            ]
+        )
     service: FileService = request.state.injector.get(FileService)
     mime_type = request.headers.get("content-type")
     if service._ns_uses_storage(namespace):
