@@ -150,6 +150,7 @@ class LocalSandboxProvider(SandboxProvider):
             fsize_limit_mb=settings.bash.fsize_limit_mb,
             nproc_limit=settings.bash.nproc_limit,
             output_cap_bytes=settings.bash.output_cap_bytes,
+            default_timeout_seconds=settings.code_execution.timeout,
         )
 
     async def create_session(

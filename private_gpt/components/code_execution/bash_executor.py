@@ -46,6 +46,11 @@ def _cap_bytes(data: bytes, limit: int) -> str:
     return data.decode("utf-8", errors="replace")
 
 
+def _seconds_text(seconds: float) -> str:
+    """A whole number of seconds without a decimal point: ``60``, ``0.5``."""
+    return str(int(seconds)) if seconds.is_integer() else str(seconds)
+
+
 class LocalBashExecutor:
     """Async subprocess executor with resource isolation (Unix) and output capping.
 
@@ -61,12 +66,14 @@ class LocalBashExecutor:
         fsize_limit_mb: int = 50,
         nproc_limit: int = 50,
         output_cap_bytes: int = 10 * 1024 * 1024,
+        default_timeout_seconds: int = 60,
     ) -> None:
         self._cpu_s = cpu_limit_seconds
         self._mem_mb = memory_limit_mb
         self._fsize_mb = fsize_limit_mb
         self._nproc = nproc_limit
         self._cap = output_cap_bytes
+        self._default_timeout_s = default_timeout_seconds
 
     async def run(
         self,
@@ -84,6 +91,8 @@ class LocalBashExecutor:
             else None
         )
 
+        # No timeout, or zero, waits the default.
+        wait_s = float(timeout) if timeout else float(self._default_timeout_s)
         t0 = time.monotonic()
         proc = await asyncio.create_subprocess_shell(
             command,
@@ -93,9 +102,7 @@ class LocalBashExecutor:
             preexec_fn=preexec,
         )
         try:
-            out, err = await asyncio.wait_for(
-                proc.communicate(), timeout=float(timeout) if timeout else 60.0
-            )
+            out, err = await asyncio.wait_for(proc.communicate(), timeout=wait_s)
         except TimeoutError:
             try:
                 if _ISOLATION_AVAILABLE:
@@ -108,7 +115,8 @@ class LocalBashExecutor:
             return BashExecutionResult(
                 success=False,
                 stdout="",
-                stderr=f"Command timed out after {timeout}s.",
+                # The seconds waited, not the request's value (None, 0).
+                stderr=f"Command timed out after {_seconds_text(wait_s)}s.",
                 exit_code=124,
                 execution_time_ms=int((time.monotonic() - t0) * 1000),
             )
