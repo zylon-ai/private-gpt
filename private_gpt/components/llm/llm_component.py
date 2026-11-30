@@ -67,6 +67,13 @@ class LLMComponent:
                 "or it was impossible to discover any models from the API"
             )
 
+        if LLMRegistry.default() in self.llm_models:
+            raise ValueError(
+                f"The model name '{LLMRegistry.default()}' is reserved: it is the "
+                "alias of the default model. Rename the model and set "
+                "llm.default_model to it."
+            )
+
         registered_model_ids: list[str] = []
         for model_id, model_config in list(self.llm_models.items()):
             try:
