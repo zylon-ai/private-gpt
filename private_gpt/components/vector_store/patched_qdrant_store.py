@@ -69,6 +69,11 @@ logger = logging.getLogger(__name__)
 # Multi-tenancy
 DEFAULT_GROUP_ID_FIELD = "group_id"
 
+# The payload marker of a node with nothing to embed, stored with the zero
+# vector (ExtendIndex): no search finds a point that carries it.
+NOT_EMBEDDED_FIELD = "_embedding"
+NOT_EMBEDDED = "none"
+
 # Retry settings
 _MAX_RETRIES = 5
 _JITTER = (5, 25)
@@ -407,9 +412,18 @@ class PatchedQdrantVectorStore(QdrantVectorStore):
         return filters
 
     def _build_query_filter(self, query: VectorStoreQuery) -> Any | None:
-        """Override to ensure that the group_id filter is present in the filters."""
+        """Override to ensure that the group_id filter is present in the filters.
+
+        It also leaves out every point of a node with nothing to embed (see
+        `_build_points`), while a point without the marker stays searchable.
+        """
         query.filters = self._add_missing_logical_multitenancy_filter(query.filters)
-        return super()._build_query_filter(query)
+        query_filter = super()._build_query_filter(query) or Filter()
+        not_embedded = rest.FieldCondition(
+            key=NOT_EMBEDDED_FIELD, match=rest.MatchValue(value=NOT_EMBEDDED)
+        )
+        query_filter.must_not = [*(query_filter.must_not or []), not_embedded]
+        return query_filter
 
     def _build_points(
         self, nodes: list[BaseNode], sparse_vector_name: str
@@ -421,6 +435,11 @@ class PatchedQdrantVectorStore(QdrantVectorStore):
                     node.metadata[self._group_id_field] = self._group_id
 
         points, ids = super()._build_points(nodes, sparse_vector_name)
+        # A node with nothing to embed holds the zero vector (ExtendIndex):
+        # marked, so that no search finds it (`_build_query_filter`).
+        for node, point in zip(nodes, points, strict=True):
+            if all(value == 0 for value in node.get_embedding()):
+                point.payload[NOT_EMBEDDED_FIELD] = NOT_EMBEDDED
         return points, ids
 
     @staticmethod

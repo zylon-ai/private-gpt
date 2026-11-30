@@ -1,7 +1,9 @@
 from unittest.mock import AsyncMock, Mock, call
 
 import pytest
+from llama_index.core.vector_stores.types import VectorStoreQuery
 from llama_index.core.vector_stores.utils import node_to_metadata_dict
+from qdrant_client import AsyncQdrantClient, QdrantClient
 from qdrant_client.http.models import Record, ScoredPoint
 
 from private_gpt.components.readers.nodes.text_node import TextNode
@@ -136,3 +138,29 @@ def test_process_point_scores_a_point_without_score_as_one() -> None:
     _, _, similarity = PatchedQdrantVectorStore._process_point(record)
 
     assert similarity == 1.0
+
+
+def test_a_node_with_nothing_embedded_is_stored_but_never_found() -> None:
+    """A node stored with the zero vector (nothing to embed) is marked: no
+    search finds it, with or without a threshold, and a read by id does."""
+    store = PatchedQdrantVectorStore(
+        client=QdrantClient(location=":memory:"),
+        aclient=AsyncQdrantClient(location=":memory:"),
+        collection_name="nothing-embedded",
+        embed_dim=2,
+        parallel=1,
+    )
+    embedded = TextNode(text="Found.", embedding=[1.0, 0.0])
+    orthogonal = TextNode(text="Orthogonal.", embedding=[0.0, 1.0])
+    nothing = TextNode(text="", embedding=[0, 0])
+    store.add([embedded, orthogonal, nothing])
+
+    for threshold in ({}, {"score_threshold": 0.0}):
+        found = store.query(
+            VectorStoreQuery(query_embedding=[1.0, 0.0], similarity_top_k=10),
+            **threshold,
+        )
+        assert found.ids == [embedded.node_id, orthogonal.node_id]
+    assert found.similarities == [1.0, 0.0]
+    read = store.get_nodes(node_ids=[nothing.node_id])
+    assert [node.node_id for node in read] == [nothing.node_id]

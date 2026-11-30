@@ -514,9 +514,11 @@ class ExtendIndex(Generic[IS]):
             ids_to_embed = []
             for node in nodes:
                 if node.embedding is None:
-                    ids_to_embed.append(node.node_id)
                     content = node.get_content(metadata_mode=MetadataMode.EMBED)
                     if content:
+                        # Only the ids of the texts sent: each is paired with
+                        # its vector by position below.
+                        ids_to_embed.append(node.node_id)
                         # We want to prevent to send too much text to the model
                         # if we know that the model has a limit
                         truncate_content = (
@@ -527,6 +529,9 @@ class ExtendIndex(Generic[IS]):
                         texts_to_embed.append(truncate_content)
                     else:
                         logger.warning("Node %s has no content, skipping", node.node_id)
+                        # Nothing to embed: the zero vector, which the vector
+                        # store marks and leaves out of every search.
+                        id_to_embed_map[node.node_id] = [0] * embed_model_size
                 else:
                     id_to_embed_map[node.node_id] = node.embedding
 
@@ -614,9 +619,11 @@ class ExtendIndex(Generic[IS]):
             ids_to_embed = []
             for node in nodes:
                 if node.embedding is None:
-                    ids_to_embed.append(node.node_id)
                     content = node.get_content(metadata_mode=MetadataMode.EMBED)
                     if content:
+                        # Only the ids of the texts sent: each is paired with
+                        # its vector by position below.
+                        ids_to_embed.append(node.node_id)
                         # We want to prevent to send too much text to the model
                         # if we know that the model has a limit
                         truncate_content = (
@@ -627,6 +634,9 @@ class ExtendIndex(Generic[IS]):
                         texts_to_embed.append(truncate_content)
                     else:
                         logger.warning("Node %s has no content, skipping", node.node_id)
+                        # Nothing to embed: the zero vector, which the vector
+                        # store marks and leaves out of every search.
+                        id_to_embed_map[node.node_id] = [0] * embed_model_size
                 else:
                     id_to_embed_map[node.node_id] = node.embedding
 

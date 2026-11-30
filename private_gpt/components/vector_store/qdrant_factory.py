@@ -49,6 +49,7 @@ class QdrantVectorStoreFactory(VectorStoreFactory):
             from qdrant_client import models  # ty:ignore[unresolved-import]
 
             from private_gpt.components.vector_store.patched_qdrant_store import (
+                NOT_EMBEDDED_FIELD,
                 PatchedQdrantVectorStore,
             )
         except ImportError as e:
@@ -88,6 +89,7 @@ class QdrantVectorStoreFactory(VectorStoreFactory):
                 indexes={
                     MetadataKeys.ARTIFACT_ID.value: models.KeywordIndexType.KEYWORD,
                     MetadataKeys.PROJECT_ID.value: models.KeywordIndexType.KEYWORD,
+                    NOT_EMBEDDED_FIELD: models.KeywordIndexType.KEYWORD,
                 },
             ),
         )
