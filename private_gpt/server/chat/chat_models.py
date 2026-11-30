@@ -2,7 +2,13 @@ from typing import Annotated, Any, ClassVar, Literal
 
 from annotated_types import Ge, Le
 from llama_index.core.base.llms.types import ChatMessage
-from pydantic import ConfigDict, Field, WithJsonSchema, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    WithJsonSchema,
+    field_validator,
+    model_validator,
+)
 
 from private_gpt.chat.input_models import (
     CompletionMetadata,
@@ -14,6 +20,7 @@ from private_gpt.chat.input_models import (
     validate_system_config,
 )
 from private_gpt.components.filesystems.mount_entry import MountEntry
+from private_gpt.components.filesystems.path_resolver import _validate_scope
 from private_gpt.events.models import TLDRBlock, ToolResultBlock, ToolUseBlock
 from private_gpt.server.mcp.config import McpServerConfig
 from private_gpt.server.utils.artifact_input import ArtifactType
@@ -39,6 +46,21 @@ class ChatBody(MessagesInputBase):
         default=None,
         description="Container identifier for reuse across requests.",
     )
+
+    @field_validator("container")
+    @classmethod
+    def _container_is_one_path_segment(cls, container: str | None) -> str | None:
+        """Refuse a container that is not one path segment.
+
+        The container is the sandbox session id: the mounters join it to the
+        sessions root and the Files API uses it as the session scope, so a
+        value such as ``../..`` would name directories outside the root. Same
+        rule and message as the Files API's ``scope_id``.
+        """
+        if container is not None:
+            _validate_scope(container)
+        return container
+
     mounts: list[MountEntry] | None = Field(
         default=None,
         description="Mount entries requesting files or folders to be available inside the sandbox.",

@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
 from private_gpt.components.environment.layout import DEFAULT_SESSION_LAYOUT
+from private_gpt.components.filesystems.path_resolver import _validate_scope
 from private_gpt.components.sandbox.mount import Mount
 
 if TYPE_CHECKING:
@@ -90,12 +91,17 @@ class LocalDirMounter(LayoutMounter):
         self._base.mkdir(parents=True, exist_ok=True)
 
     def uploads_path(self, session_id: str) -> Path:
+        _validate_scope(session_id)
         return self._base / "uploads" / session_id
 
     def outputs_path(self, session_id: str) -> Path:
+        _validate_scope(session_id)
         return self._base / "outputs" / session_id
 
     def session_volumes(self, session_id: str) -> list[Mount] | None:
+        # The id comes from the chat request and is joined to the base below:
+        # one path segment, or it would name directories outside the base.
+        _validate_scope(session_id)
         volumes: list[Mount] = []
         for mount in self._layout:
             host = self._base / mount.name / session_id
