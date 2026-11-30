@@ -14,6 +14,17 @@ from private_gpt.server.files.file_models import (
 from private_gpt.server.files.file_service import FileService
 from private_gpt.server.utils.auth import authenticated
 
+def _header_text(value: str) -> str:
+    """A metadata value as HEAD sends it in an ``X-File-*`` header.
+
+    Starlette encodes header values as Latin-1, so a value outside it raises
+    UnicodeEncodeError and a Latin-1 one reaches the client as raw Latin-1
+    bytes. Same rule as the content route's file name: ASCII is sent as it
+    is, anything else as percent-encoded UTF-8.
+    """
+    return value if value.isascii() else quote(value, safe="")
+
+
 files_router = APIRouter(
     prefix="/v1/files",
     dependencies=[Depends(authenticated)],
@@ -360,7 +371,8 @@ async def get_file_metadata(
         "without transferring file content. Mirrors S3 `HeadObject` semantics. "
         "Headers returned: `X-File-Id`, `X-File-Mime-Type`, `X-File-Size`, "
         "`X-File-Etag`, `X-File-Namespace`, `X-File-Filename`, "
-        "`X-File-Created-At`."
+        "`X-File-Created-At`. A value of `X-File-Id`, `X-File-Filename` or "
+        "`X-File-Namespace` that is not ASCII is sent as percent-encoded UTF-8."
     ),
     responses={
         200: {"description": "File exists; metadata in response headers."},
@@ -386,11 +398,11 @@ async def head_file(
         scope_id=scope_id, file_id=file_id, namespace=namespace
     )
     headers = {
-        "X-File-Id": meta.id,
-        "X-File-Filename": meta.filename,
+        "X-File-Id": _header_text(meta.id),
+        "X-File-Filename": _header_text(meta.filename),
         "X-File-Mime-Type": meta.mime_type,
         "X-File-Size": str(meta.size_bytes),
-        "X-File-Namespace": meta.namespace,
+        "X-File-Namespace": _header_text(meta.namespace),
         "X-File-Created-At": meta.created_at.isoformat(),
     }
     if meta.etag:
