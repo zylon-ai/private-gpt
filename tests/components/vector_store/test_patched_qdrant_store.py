@@ -1,7 +1,10 @@
 from unittest.mock import AsyncMock, Mock, call
 
 import pytest
+from llama_index.core.vector_stores.utils import node_to_metadata_dict
+from qdrant_client.http.models import Record, ScoredPoint
 
+from private_gpt.components.readers.nodes.text_node import TextNode
 from private_gpt.components.vector_store.patched_qdrant_store import (
     PatchedQdrantVectorStore,
 )
@@ -106,3 +109,30 @@ async def test_async_add_uses_bounded_batch_consumers() -> None:
         ],
         any_order=True,
     )
+
+
+def _text_node_payload() -> tuple[str, dict]:
+    node = TextNode(text="Orthogonal to the query.")
+    payload = node_to_metadata_dict(node, remove_text=False, flat_metadata=False)
+    return node.node_id, payload
+
+
+def test_process_point_keeps_a_score_of_zero() -> None:
+    """A hit scoring exactly 0 (a vector orthogonal to the query, or the zero
+    vector of a node with nothing to embed) keeps its score: it is no match,
+    and must not be ranked as a perfect one."""
+    node_id, payload = _text_node_payload()
+    point = ScoredPoint(id=node_id, version=0, score=0.0, payload=payload)
+
+    node, point_id, similarity = PatchedQdrantVectorStore._process_point(point)
+
+    assert (node.node_id, point_id, similarity) == (node_id, node_id, 0.0)
+
+
+def test_process_point_scores_a_point_without_score_as_one() -> None:
+    node_id, payload = _text_node_payload()
+    record = Record(id=node_id, payload=payload)
+
+    _, _, similarity = PatchedQdrantVectorStore._process_point(record)
+
+    assert similarity == 1.0

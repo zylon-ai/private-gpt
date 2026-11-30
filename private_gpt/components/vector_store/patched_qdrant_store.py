@@ -437,7 +437,9 @@ class PatchedQdrantVectorStore(QdrantVectorStore):
 
         point_similarity = 1.0
         with contextlib.suppress(AttributeError):
-            point_similarity = point.score or 1.0
+            # A score of 0.0 is a real score (an orthogonal or a zero vector),
+            # not a missing one: only a point without a score counts as 1.0.
+            point_similarity = 1.0 if point.score is None else point.score
 
         node = metadata_dict_to_tree_node(payload)
 
