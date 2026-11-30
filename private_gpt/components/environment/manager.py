@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from private_gpt.components.environment.distributed import DistributedCoordinator
 from private_gpt.components.environment.environment import Environment
-from private_gpt.components.filesystems.path_resolver import _validate_scope
+from private_gpt.components.filesystems.path_resolver import _validate_caller_scope
 from private_gpt.components.sandbox.mount import Mount
 
 if TYPE_CHECKING:
@@ -80,7 +80,7 @@ class EnvironmentManager:
         # The session id comes from the chat request (``container``, else the
         # user id) and every mounter joins it to its sessions root: refuse one
         # that is not a single path segment before any mounter is reached.
-        _validate_scope(session_id)
+        _validate_caller_scope(session_id)
         # Serialize per session_id so concurrent calls cannot race into
         # creating two backend sandboxes for the same session (one would leak).
         creation_lock = await self._creation_lock(session_id)

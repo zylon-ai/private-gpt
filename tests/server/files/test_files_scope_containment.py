@@ -181,7 +181,7 @@ def test_absolute_file_id_is_not_found(
         assert marker.read_bytes() == _MARKER_CONTENT
 
 
-@pytest.mark.parametrize("scope", ["v1.2", ".hidden", "sesión-ñ", "a b", ""])
+@pytest.mark.parametrize("scope", ["v1.2", ".hidden", "sesión-ñ", "a b"])
 def test_ordinary_scopes_still_work(
     files_client: TestClient, volume_root: Path, scope: str
 ) -> None:

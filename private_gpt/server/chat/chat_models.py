@@ -20,7 +20,9 @@ from private_gpt.chat.input_models import (
     validate_system_config,
 )
 from private_gpt.components.filesystems.mount_entry import MountEntry
-from private_gpt.components.filesystems.path_resolver import _validate_scope
+from private_gpt.components.filesystems.path_resolver import (
+    _validate_caller_scope,
+)
 from private_gpt.events.models import TLDRBlock, ToolResultBlock, ToolUseBlock
 from private_gpt.server.mcp.config import McpServerConfig
 from private_gpt.server.utils.artifact_input import ArtifactType
@@ -57,8 +59,10 @@ class ChatBody(MessagesInputBase):
         value such as ``../..`` would name directories outside the root. Same
         rule and message as the Files API's ``scope_id``.
         """
-        if container is not None:
-            _validate_scope(container)
+        # An empty container is no container: the session falls back to the
+        # request's user (``session_id_for``).
+        if container:
+            _validate_caller_scope(container)
         return container
 
     mounts: list[MountEntry] | None = Field(

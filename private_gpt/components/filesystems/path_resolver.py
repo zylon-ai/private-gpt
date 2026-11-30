@@ -97,6 +97,25 @@ def _validate_scope(scope: str) -> None:
         )
 
 
+def _validate_caller_scope(scope: str) -> None:
+    """Scope rule for a scope a caller chooses: one segment that names a scope.
+
+    The Files API's ``scope_id`` and the sandbox session id (the chat
+    ``container``, else the user id) are joined into a path below the folder
+    that holds every scope. An empty scope or ``.`` names that folder itself,
+    so the caller would reach the files of every scope without knowing one
+    id: refused with the answer of a scope with ``..`` or ``/``.
+
+    ``PathResolver.resolve`` keeps ``_validate_scope``: a mount entry may
+    address a namespace root with an empty scope.
+    """
+    if scope in ("", "."):
+        raise InvalidPathError(
+            f"scope must be a single path segment without '..' or '/': {scope!r}"
+        )
+    _validate_scope(scope)
+
+
 def _validate_path(path: str) -> None:
     if not path:
         return

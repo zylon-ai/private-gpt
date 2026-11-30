@@ -18,7 +18,7 @@ from private_gpt.components.filesystems.path_resolver import (
     InvalidPathError,
     PathEscapeError,
     PathResolver,
-    _validate_scope,
+    _validate_caller_scope,
 )
 from private_gpt.components.storage.storage_component import StorageComponent
 from private_gpt.server.files.file_models import (
@@ -129,7 +129,7 @@ class FileService:
         namespaces get from PathResolver.
         """
         try:
-            _validate_scope(scope_id)
+            _validate_caller_scope(scope_id)
         except InvalidPathError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -473,6 +473,12 @@ class FileService:
 
     def _resolve_ns_path(self, namespace: str, scope: str, path: str) -> Path:
         try:
+            # The scope is the request's ``scope_id``: an empty one or ``.``
+            # would resolve to the namespace root, the folder of every scope.
+            # Checked where the resolver checks its own rule: after the
+            # namespace lookup, before the path.
+            self._registry.root(namespace)
+            _validate_caller_scope(scope)
             return self._resolver.resolve(namespace, scope, path)
         except KeyError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
