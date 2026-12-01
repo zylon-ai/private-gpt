@@ -127,7 +127,7 @@ class MarkdownHelper:
         def protect(text: str) -> str:
             """Replace patterns with temporary placeholders."""
             # Match both image syntax and URI patterns
-            image_pattern = r"!\[\([^)]+\)\]\([^)]+\)"
+            image_pattern = r"!\[[^]]*\]\([^)]+\)"
             uri_pattern = r"(?<!!)\[([^]]+)\]\(([^)]+)\)"
 
             # Combined pattern for both images and URIs
