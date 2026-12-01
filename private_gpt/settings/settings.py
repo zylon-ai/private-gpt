@@ -160,6 +160,23 @@ class ProxySettings(BaseModel):
         ),
     )
 
+    @model_validator(mode="after")
+    def _credentials_need_a_scheme(self) -> "ProxySettings":
+        # Credentials are placed into the address's netloc, which an address
+        # without "scheme://" doesn't have: refused here rather than written
+        # as an address no proxy answers at.
+        if self.enabled and self.username and self.password:
+            for key, url in (
+                ("http_proxy", self.http_proxy),
+                ("https_proxy", self.https_proxy),
+            ):
+                if url and "://" not in url:
+                    raise ValueError(
+                        f"proxy.{key} has no scheme (http://host:port), so the "
+                        "proxy's username and password can't be placed in it"
+                    )
+        return self
+
     @property
     def http_server(self) -> AnyUrl | None:
         """Computed HTTP proxy server URL with credentials."""
@@ -192,7 +209,11 @@ class ProxySettings(BaseModel):
         username = parsed.username or self.username
         password = parsed.password or self.password
 
-        netloc = f"{username}:{password}@{parsed.hostname}"
+        host = parsed.hostname or ""
+        if ":" in host:
+            # An IPv6 host: hostname drops the brackets the address needs.
+            host = f"[{host}]"
+        netloc = f"{username}:{password}@{host}"
         if parsed.port:
             netloc += f":{parsed.port}"
 

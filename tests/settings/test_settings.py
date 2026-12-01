@@ -84,3 +84,38 @@ def test_code_execution_timeout_must_be_positive(timeout: int) -> None:
 
     with pytest.raises(ValueError, match=r"code_execution\.timeout"):
         Settings(**merged)
+
+
+def test_proxy_credentials_are_placed_around_an_ipv6_host() -> None:
+    """``urlparse``'s hostname drops the brackets, which the address needs back."""
+    from private_gpt.settings.settings import ProxySettings
+
+    proxy = ProxySettings(
+        enabled=True,
+        http_proxy="http://[::1]:3128",
+        username="u",
+        password="p",
+    )
+
+    assert str(proxy.http_server) == "http://u:p@[::1]:3128/"
+
+
+def test_proxy_credentials_need_an_address_with_a_scheme() -> None:
+    """Placed into ``host:port`` they made ``host://u:p@None/port``: refused at load."""
+    from private_gpt.settings.settings import ProxySettings
+
+    with pytest.raises(ValueError, match="has no scheme"):
+        ProxySettings(
+            enabled=True,
+            https_proxy="proxy.example.com:8080",
+            username="u",
+            password="p",
+        )
+    # Nothing is placed without both credentials, or with the proxy off.
+    assert (
+        str(ProxySettings(enabled=True, http_proxy="proxy.example.com:8080").http_server)
+        == "proxy.example.com:8080"
+    )
+    ProxySettings(
+        enabled=False, http_proxy="proxy.example.com:8080", username="u", password="p"
+    )
