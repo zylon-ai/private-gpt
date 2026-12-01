@@ -67,3 +67,9 @@ def test_inline_code_inside_link_is_restored() -> None:
     assert MarkdownHelper.sanitize_markdown(markdown) == (
         "See [`load_user_data`](https://example.com/load_user_data) here.\n"
     )
+
+
+def test_image_url_is_kept_verbatim() -> None:
+    markdown = "![Init __module__](https://example.com/__init__/*raw*.png)\n"
+
+    assert MarkdownHelper.sanitize_markdown(markdown) == markdown
