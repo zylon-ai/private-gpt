@@ -111,3 +111,35 @@ async def test_cleanup_between_tests() -> None:
     _mod._fallback_activity.clear()
     assert _mod._fallback_locks == {}
     assert _mod._fallback_activity == {}
+
+
+async def test_redis_is_tried_again_after_a_failed_connection(monkeypatch) -> None:
+    """A Redis away at a worker's first acquire must not leave it uncoordinated.
+
+    ``_client`` marked its one attempt before connecting and never tried
+    again, so the worker stayed on its in-process fallback until restarted.
+    """
+    import redis.asyncio
+
+    pings: list[str] = []
+
+    class _FlakyRedis:
+        @classmethod
+        def from_url(cls, url: str, decode_responses: bool = True) -> "_FlakyRedis":
+            return cls()
+
+        async def ping(self) -> bool:
+            pings.append("ping")
+            if len(pings) == 1:
+                raise ConnectionError("redis is down")
+            return True
+
+    monkeypatch.setattr(redis.asyncio, "Redis", _FlakyRedis)
+    coordinator = DistributedCoordinator(redis_url="redis://redis:6379/13")
+
+    assert await coordinator._client() is None
+    assert coordinator.enabled is False
+
+    assert await coordinator._client() is not None
+    assert coordinator.enabled is True
+    assert pings == ["ping", "ping"]

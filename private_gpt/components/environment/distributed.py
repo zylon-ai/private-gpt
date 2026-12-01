@@ -89,6 +89,9 @@ class DistributedCoordinator:
                 )
                 self._warned = True
             self._redis = None
+            # Try again on the next call: one failed first connection must
+            # not leave this worker uncoordinated until it restarts.
+            self._redis_attempted = False
         return self._redis
 
     # ------------------------------------------------------------------
