@@ -19,7 +19,7 @@ jobs:
           ref: main
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - uses: actions/github-script@v8
+      - uses: actions/github-script@v9
         id: policy
         with:
           script: |
