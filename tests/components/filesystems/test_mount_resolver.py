@@ -193,6 +193,21 @@ class TestMountResolver:
         )
         assert resolver.resolve([entry]) == []
 
+    def test_empty_or_dot_scope_is_skipped(self, tmp_path: Path) -> None:
+        """A scope that names the namespace root itself reaches every scope."""
+        resolver, root = _make_resolver(tmp_path)
+        (root / "org-1").mkdir()
+        (root / "org-1" / "secret.txt").write_bytes(b"other scope")
+        for scope in ("", "."):
+            entry = MountEntry(
+                namespace="artifacts",
+                scope=scope,
+                path="",
+                target="/mnt/artifacts/",
+                mode="ro",
+            )
+            assert resolver.resolve([entry]) == []
+
     def test_uri_file_mount_keeps_exact_target(self, tmp_path: Path) -> None:
         """No more parent-directory mangling: a file entry stays a file mount."""
         resolver, _ = _make_resolver(tmp_path, hydration=True)

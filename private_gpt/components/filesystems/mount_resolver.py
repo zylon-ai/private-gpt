@@ -38,6 +38,7 @@ from private_gpt.components.filesystems.path_resolver import (
     InvalidPathError,
     PathEscapeError,
     PathResolver,
+    _validate_caller_scope,
 )
 from private_gpt.components.sandbox.mount import Mount, MountSource, UriSource
 
@@ -141,6 +142,9 @@ class MountResolver:
             from_uri = _host_path_from_s3_uri(root, entry.uri)
             if from_uri is not None:
                 return from_uri
+        # A request's scope is a caller's: an empty scope or "." would mount
+        # the namespace root, every scope's files.
+        _validate_caller_scope(entry.scope)
         return self._resolver.resolve(entry.namespace, entry.scope, entry.path)
 
 

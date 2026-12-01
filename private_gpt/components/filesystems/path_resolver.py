@@ -106,8 +106,9 @@ def _validate_caller_scope(scope: str) -> None:
     so the caller would reach the files of every scope without knowing one
     id: refused with the answer of a scope with ``..`` or ``/``.
 
-    ``PathResolver.resolve`` keeps ``_validate_scope``: a mount entry may
-    address a namespace root with an empty scope.
+    A chat request's mount entry is a caller's scope too
+    (``MountResolver``); ``PathResolver.resolve`` itself keeps
+    ``_validate_scope``.
     """
     if scope in ("", "."):
         raise InvalidPathError(
