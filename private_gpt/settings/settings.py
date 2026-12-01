@@ -2253,6 +2253,7 @@ class CodeExecutionSettings(BaseModel):
     )
     timeout: int = Field(
         default=60,
+        ge=1,
         description="Default code execution timeout in seconds.",
     )
     max_output_bytes: int = Field(

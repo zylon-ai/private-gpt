@@ -73,3 +73,14 @@ def test_tool_scheduler_rejects_unsupported_arq_mode() -> None:
 
     with pytest.raises(ValueError, match=r"Unsupported scheduler\.tools\.mode='arq'"):
         Settings(**merged)
+
+
+@pytest.mark.parametrize("timeout", [0, -5])
+def test_code_execution_timeout_must_be_positive(timeout: int) -> None:
+    """A timeout of zero or less ends every command the moment it starts."""
+    merged = merge_settings(
+        [unsafe_settings, {"code_execution": {"timeout": timeout}}]
+    )
+
+    with pytest.raises(ValueError, match=r"code_execution\.timeout"):
+        Settings(**merged)
