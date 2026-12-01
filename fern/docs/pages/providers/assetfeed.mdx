@@ -102,6 +102,6 @@ PrivateGPT sends at most 10 texts per embeddings request, below the API limit of
 ## Notes
 
 - **The base URL** is `https://api.assetfeed.com/api/v1/models`, not `/v1`. PrivateGPT appends `/embeddings` to it.
-- **Model discovery** reads `GET /models` under that base URL. It returns three models: the embeddings model, the reranker and the OCR model. PrivateGPT can list all three as embedding models, but only `assetfeed/assetfeed-embed-v1` serves embeddings, so always set `PGPT_EMBEDDING_DEFAULT`.
+- **Model discovery** reads `<base>/models`, i.e. `https://api.assetfeed.com/api/v1/models/models`. It also lists the reranker and OCR models. PrivateGPT can list all three as embedding models, but only `assetfeed/assetfeed-embed-v1` serves embeddings, so always set `PGPT_EMBEDDING_DEFAULT`.
 - **Embeddings go to the hosted API**: the text chunks PrivateGPT indexes and the search queries it embeds are sent to AssetFeed. Chat stays on your server.
 - **Changing the embeddings model** after documents are ingested requires re-ingesting them, because the vectors differ between models.
