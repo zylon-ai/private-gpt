@@ -53,13 +53,25 @@ def _fetch_from_uri(
 
             return await asyncio.to_thread(read_directory)
 
-        binary = await asyncio.to_thread(load_file_from_uri, uri)
         resolved_filename = filename or Path(urlparse(uri).path).name or "file"
-        return [
-            MountFile(path=resolved_filename, content=binary.read(), permissions=0o444)
-        ]
+        if _is_plain_path(uri):
+            # The loader would decode a path that happens to be valid
+            # base64: in a mount's source only a data: address is base64.
+            content = await asyncio.to_thread(local_path.read_bytes)
+        else:
+            binary = await asyncio.to_thread(load_file_from_uri, uri)
+            content = binary.read()
+        return [MountFile(path=resolved_filename, content=content, permissions=0o444)]
 
     return fetch
+
+
+def _is_plain_path(uri: str) -> bool:
+    """True for a source with no scheme: not data:, s3://, file:// or a URL."""
+    if uri.startswith(("data:", "s3://", "file://")):
+        return False
+    parsed = urlparse(uri)
+    return not (parsed.scheme and parsed.netloc)
 
 
 def _fetch_from_uris(

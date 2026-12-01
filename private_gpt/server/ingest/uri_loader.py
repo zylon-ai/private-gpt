@@ -90,7 +90,10 @@ def _is_base64(uri: str) -> bool:
 
 def load_file_from_uri(uri: str, **kwargs: Any) -> BinaryIO:
     """Try to understand the type of URI and load the file."""
-    if uri.startswith("s3://"):
+    if uri.startswith("file://"):
+        # A file of this machine, by its address
+        return _load_file_from_disk(urlparse(uri).path, **kwargs)
+    elif uri.startswith("s3://"):
         # S3 URI
         s3_helper = get_global_injector().get(S3Helper)
         return s3_helper.load_file_from_s3(uri, **kwargs)
