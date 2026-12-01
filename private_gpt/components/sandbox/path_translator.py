@@ -65,12 +65,19 @@ class PathTranslator:
 
         Folder mounts match by prefix; file mounts match exactly (a file mount
         maps one canonical file to one host file, never a subtree).
-        Raises ValueError if the path does not match any known mount.
+        Raises ValueError if the path does not match any known mount, or
+        leaves its folder mount (a ``..`` part, a ``/`` after the target).
         """
         for mount in self._mounts:
             if mount.target.endswith("/"):
                 if canonical_path.startswith(mount.target):
                     relative = canonical_path[len(mount.target) :]
+                    # Joined as text, a ".." part or a leading "/" would
+                    # leave the mount's folder.
+                    if relative.startswith("/") or ".." in relative.split("/"):
+                        raise ValueError(
+                            f"Path '{canonical_path}' leaves its session mount."
+                        )
                     assert mount.host_path is not None  # filtered in __init__
                     return mount.host_path / relative
             elif canonical_path == mount.target:
