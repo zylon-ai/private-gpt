@@ -80,6 +80,9 @@ navigation:
           - page: vLLM
             slug: providers/vllm
             path: ./docs/pages/providers/vllm.mdx
+          - page: Rapid-MLX
+            slug: providers/rapid-mlx
+            path: ./docs/pages/providers/rapid-mlx.mdx
           - page: DaoXE
             slug: providers/daoxe
             path: ./docs/pages/providers/daoxe.mdx
