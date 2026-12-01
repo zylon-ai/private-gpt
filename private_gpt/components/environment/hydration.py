@@ -141,6 +141,9 @@ def _write_folder(host: Path, files: list[MountFile]) -> None:
             continue
         dest = host / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
+        # A version hydrated before is read-only (0o444): replaced, not
+        # written over, which a user that is not root can't do.
+        dest.unlink(missing_ok=True)
         dest.write_bytes(f.content)
         dest.chmod(f.permissions)
 

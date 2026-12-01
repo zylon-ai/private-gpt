@@ -163,3 +163,34 @@ async def test_drops_mount_when_fetch_empty(tmp_path: Path) -> None:
     await manager.acquire("s1", mounts=[mount])
 
     assert manager._manager.acquired[0][1] == []
+
+
+async def test_a_new_version_replaces_a_folders_read_only_files(tmp_path: Path) -> None:
+    """Hydrated files are 0o444: writing a new version over them raised."""
+    root = tmp_path / "skills"
+    host = root / "thread-1" / "pdf"
+    contents = [b"v1"]
+
+    async def fetch() -> list[MountFile]:
+        return [MountFile(path="SKILL.md", content=contents[0], permissions=0o444)]
+
+    def folder_mount(etag: str) -> Mount:
+        return Mount(
+            target="/mnt/skills/pdf/",
+            access="ro",
+            host_path=host,
+            uri_source=UriSource(uri="s3://bucket/pdf/", fetch=fetch),
+            source=MountSource(namespace="skills", scope="thread-1", path="pdf"),
+            etag=etag,
+        )
+
+    manager = HydratingEnvironmentManager(
+        manager=FakeDelegate(),  # type: ignore[arg-type]
+        namespaces={"skills": NamespaceConfig(root=str(root), hydration=True)},
+    )
+    await manager.acquire("s", [folder_mount("e1")])
+    contents[0] = b"v2"
+    await manager.acquire("s", [folder_mount("e2")])
+
+    assert (host / "SKILL.md").read_bytes() == b"v2"
+    assert (host / "SKILL.md").stat().st_mode & 0o777 == 0o444
