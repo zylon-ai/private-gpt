@@ -285,7 +285,13 @@ class ChatLoopEngine:
             handler.close()
 
     async def _run_loop_core(self, run: _LoopRun, handler: _LoopEventHandler) -> None:
-        handler.emit(RawMessageStartEvent.from_defaults())
+        handler.emit(
+            RawMessageStartEvent.from_defaults(
+                model=self._llm_component.get_model_name(
+                    run.state.input.request.system.model
+                )
+            )
+        )
 
         run.state = run.state.model_copy(deep=True)
         await self.run_interceptor_phase(

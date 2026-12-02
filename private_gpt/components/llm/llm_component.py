@@ -145,6 +145,13 @@ class LLMComponent:
         aliases = self.registry.get_aliases(target_model)
         return aliases.pop() if aliases else None
 
+    def get_model_name(self, model_id: str | None = None) -> str | None:
+        """Configured name of the model a request runs on, as /v1/models lists it."""
+        try:
+            return self.get_config(model_id).name
+        except ValueError:
+            return None
+
     def get_config(self, model_id: str | None = None) -> LLMModelConfig:
         target_model = model_id or self._default_model_id
 
