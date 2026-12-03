@@ -1,0 +1,110 @@
+---
+title: "Rapid-MLX"
+description: "Run MLX models locally on Apple Silicon with an OpenAI-compatible server."
+---
+
+[Rapid-MLX](https://github.com/raullenchai/Rapid-MLX) is a local LLM inference server for macOS on Apple Silicon. PrivateGPT connects to its OpenAI-compatible API.
+
+## Capabilities with PrivateGPT
+
+| Capability | Status |
+|---|---|
+| Model discovery (`/v1/models`) | ✅ |
+| Tokenizer endpoint (`/tokenize`) | ❌ |
+| Embeddings | ✅ with `--embedding-model` |
+| Tool / function calling | ✅ model-dependent |
+| Streaming | ✅ |
+| Vision / image input | ✅ model-dependent |
+
+Testing with PrivateGPT verified model discovery, messages with and without streaming, and tool calls (`tool_use`).
+
+---
+
+## Setup
+
+<Steps>
+  <Step title="Install Rapid-MLX">
+    On a Mac with Apple Silicon, install Rapid-MLX with Homebrew or pip.
+
+    ```bash
+    brew install rapid-mlx
+    ```
+
+    ```bash
+    pip install rapid-mlx
+    ```
+  </Step>
+
+  <Step title="Start the local server">
+    ```bash
+    rapid-mlx serve qwen3.5-4b-4bit --port 8000
+    ```
+
+    The API is available at `http://localhost:8000/v1`. Pin port `8000` to keep the API URL fixed. Rapid-MLX otherwise chooses the first free port from `8000` through `8009`. PrivateGPT uses port `8080`.
+
+    <Note>
+      To serve embeddings from the same server, install the embeddings extra (`pip install 'rapid-mlx[embeddings]'`), add `--embedding-model <embedding model>` to the Rapid-MLX command, and set `OPENAI_EMBEDDING_API_BASE=http://localhost:8000/v1` when starting PrivateGPT. For Docker Desktop, set the embedding base URL to `http://host.docker.internal:8000/v1`.
+    </Note>
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=http://localhost:8000/v1 private-gpt serve
+        ```
+      </Tab>
+      <Tab title="Docker">
+        Rapid-MLX binds to `127.0.0.1` by default and validates the `Host` header. For Docker Desktop, start Rapid-MLX on your Mac with `host.docker.internal` in the trusted host list.
+
+        ```bash
+        rapid-mlx serve qwen3.5-4b-4bit --port 8000 --trusted-hosts host.docker.internal localhost 127.0.0.1
+        ```
+
+        ```bash
+        docker run -p 8080:8080 \
+          -e OPENAI_API_BASE=http://host.docker.internal:8000/v1 \
+          zylonai/private-gpt:latest
+        ```
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=http://localhost:8000/v1 uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+</Steps>
+
+---
+
+## Advanced profile example
+
+Use the model `id` returned by `/v1/models` as the name in your profile. If Rapid-MLX also serves models through `--embedding-model` or `--rerank-model`, PrivateGPT discovery lists them all. Set `llm.default_model` to select the chat model.
+
+Rapid-MLX does not expose `/tokenize`, so PrivateGPT logs a warning and falls back to estimating token counts. For exact counts, add `tokenizer: <Hugging Face repo id>` (for example `Qwen/Qwen3.5-4B`) to the model entry.
+
+```yaml
+# settings-model.yaml
+llm:
+  default_model: mlx-community/Qwen3.5-4B-MLX-4bit
+
+models:
+  - name: mlx-community/Qwen3.5-4B-MLX-4bit
+    type: llm
+    mode: openai
+    prompt_style: chat
+    context_window: 32768
+    support_tools: true
+    support_reasoning: true
+```
+
+Save the file in your PrivateGPT settings folder, next to `settings.yaml` (see [Settings](/configuration/settings) for `PGPT_SETTINGS_FOLDER`), and set `PGPT_PROFILES=model` when starting PrivateGPT. See [Model Configuration](/configuration/advanced) for local tokenizer setup.
+
+---
+
+## LAN access
+
+<Note>
+  To serve other machines on your LAN, add `--host 0.0.0.0` and `--trusted-hosts <mac-hostname-or-ip>` to the Rapid-MLX command, and set `RAPID_MLX_API_KEY` in the server environment. On the PrivateGPT machine, set `OPENAI_API_KEY` to the same key and point `OPENAI_API_BASE` at the Mac's LAN address on port `8000` with the `/v1` suffix.
+</Note>
