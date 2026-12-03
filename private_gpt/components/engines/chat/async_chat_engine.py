@@ -782,7 +782,11 @@ class AsyncChatEngine:
             hooks=hooks,
             original_input=checkpoint_context.original_input,
         )
-        channel.emit(RawMessageStartEvent.from_defaults())
+        channel.emit(
+            RawMessageStartEvent.from_defaults(
+                model=self._llm_component.get_model_name(request.system.model)
+            )
+        )
         await channel.flush()
         run.state = run.state.model_copy(deep=True)
         await self.run_interceptor_phase(
