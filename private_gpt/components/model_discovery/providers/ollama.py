@@ -9,6 +9,7 @@ from private_gpt.components.model_discovery.models import (
     ModelKind,
     ModelProvider,
 )
+from private_gpt.components.model_discovery.providers.base import RegexModelClassifier
 
 if TYPE_CHECKING:
     from private_gpt.chat.input_models import ModelInfoOutput
@@ -21,7 +22,7 @@ OLLAMA_EMBEDDING_FAMILIES = {
 }
 
 
-class OllamaStrategy:
+class OllamaStrategy(RegexModelClassifier):
     provider = ModelProvider.OLLAMA
 
     def discover(
@@ -50,8 +51,12 @@ class OllamaStrategy:
         model_info: ModelInfoOutput,
         force_kind: ModelKind | None,
     ) -> ClassifiedModel:
-        kind = force_kind or (
-            ModelKind.EMBEDDING if self._tag_indicates_embedding(tag) else ModelKind.LLM
+        if force_kind is not None:
+            return ClassifiedModel(model=model_info, kind=force_kind)
+        kind = (
+            ModelKind.EMBEDDING
+            if self._tag_indicates_embedding(tag)
+            else self.kind_from_name(model_info)
         )
         return ClassifiedModel(model=model_info, kind=kind)
 
