@@ -25,7 +25,7 @@ LANG_DETECT_MAP = {
 
 @singleton
 class TextAnalyzer:
-    """Create an analizer for text that allow to retrieve unique terms."""
+    """Create an analyzer for text that allow to retrieve unique terms."""
 
     def __init__(
         self,
