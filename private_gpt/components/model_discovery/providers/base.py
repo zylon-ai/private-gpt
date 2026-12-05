@@ -21,6 +21,7 @@ EMBEDDING_MODEL_NAME_PATTERN = re.compile(
     r"(^|[-_/:.\s])("
     r"text[-_/.]?embedding"
     r"|embeddings?"
+    r"|embeddinggemma"
     r"|embed"
     r"|nomic[-_/.]?embed"
     r"|bge"
