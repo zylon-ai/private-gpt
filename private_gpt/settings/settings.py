@@ -1858,6 +1858,19 @@ class ParallelSearchSettings(BaseModel):
     timeout: int = Field(default=30, gt=0, description="Search timeout in seconds")
 
 
+class WebRouterSearchSettings(BaseModel):
+    provider: str = Field(
+        default="auto",
+        description="WebRouter search backend. `auto` uses the keyless backends.",
+    )
+    api_key: str | None = Field(
+        default=None,
+        repr=False,
+        description="Optional API key for the backend named in `provider`",
+    )
+    timeout: int = Field(default=30, gt=0, description="Search timeout in seconds")
+
+
 class WebSearchParams(BaseModel):
     max_timeout_seconds: int | None = Field(
         default=70, description="Maximum timeout to spend in webseach."
@@ -1911,7 +1924,7 @@ class WebSearchSettings(BaseModel):
         default=False,
         description="Flag indicating if the web search is enabled.",
     )
-    provider: Literal["brave", "mock", "parallel"] = Field(
+    provider: Literal["brave", "mock", "parallel", "webrouter"] = Field(
         default="brave",
         description="The web search provider to use.",
     )
@@ -2522,6 +2535,7 @@ class Settings(BaseModel):
     database_query: DatabaseQuerySettings
     brave: BraveSearchSettings
     parallel: ParallelSearchSettings = Field(default_factory=ParallelSearchSettings)
+    webrouter: WebRouterSearchSettings = Field(default_factory=WebRouterSearchSettings)
     skills: SkillSettings
     transformation: TransformationSettings
     semaphore: SemaphoreSettings
