@@ -1,0 +1,107 @@
+---
+title: "AssetFeed"
+description: "Configure PrivateGPT with AssetFeed embeddings through the OpenAI-compatible embeddings endpoint, with chat models served by a separate server."
+---
+
+[AssetFeed](https://assetfeed.com) is a hosted API with an OpenAI-format embeddings endpoint at `https://api.assetfeed.com/api/v1/models/embeddings`. Its model `assetfeed/assetfeed-embed-v1` returns 1024-dimension vectors by default. PrivateGPT uses it through the existing OpenAI-compatible embeddings integration, with no new backend.
+
+AssetFeed serves embeddings and does not serve chat models. This setup sends embedding requests to AssetFeed and keeps chat on your own chat server, for example a local [Ollama](/providers/ollama) instance.
+
+## Capabilities with PrivateGPT
+
+| Capability | Status |
+|---|---|
+| Model discovery (`/v1/models`) | ⚠️ the list also contains the AssetFeed reranker and OCR models, which do not serve embeddings; select the embeddings model with `PGPT_EMBEDDING_DEFAULT` |
+| Tokenizer endpoint (`/tokenize`) | ❌ |
+| Embeddings | ✅ `assetfeed/assetfeed-embed-v1` |
+| Chat / tool calling / vision | ❌ use a separate chat server |
+
+PrivateGPT sends at most 10 texts per embeddings request, below the API limit of 64 inputs. It does not send `dimensions`, so vectors have 1024 dimensions, which matches the default `PGPT_EMBED_DIM`.
+
+---
+
+## Setup
+
+<Steps>
+  <Step title="Create an API key">
+    1. Create an API key at [assetfeed.com/api-keys](https://assetfeed.com/api-keys). Free accounts get 100 credits a month; see [pricing](https://assetfeed.com/pricing).
+    2. Set `ASSETFEED_API_KEY` in your environment or `.env` file. Keep the secret out of committed files.
+
+    ```bash
+    export ASSETFEED_API_KEY="your-assetfeed-api-key"
+    ```
+
+    3. Check the key and model:
+
+    ```bash
+    curl https://api.assetfeed.com/api/v1/models/embeddings \
+      -H "Authorization: Bearer $ASSETFEED_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{"model": "assetfeed/assetfeed-embed-v1", "input": ["Hello, world"]}'
+    ```
+
+    Model details are on [assetfeed.com/models/embeddings](https://assetfeed.com/models/embeddings).
+  </Step>
+
+  <Step title="Start a local chat server">
+    Skip this step if you already have a chat server. Otherwise, start Ollama and pull a chat model:
+
+    ```bash
+    ollama pull qwen3.5:35b
+    ```
+
+    The examples below use Ollama's OpenAI-compatible API at `http://localhost:11434/v1` with the placeholder key `ollama`.
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=http://localhost:11434/v1 \
+          OPENAI_API_KEY=ollama \
+          OPENAI_EMBEDDING_API_BASE=https://api.assetfeed.com/api/v1/models \
+          OPENAI_EMBEDDING_API_KEY="$ASSETFEED_API_KEY" \
+          PGPT_LLM_DEFAULT=qwen3.5:35b \
+          PGPT_EMBEDDING_DEFAULT=assetfeed/assetfeed-embed-v1 \
+          private-gpt serve
+        ```
+      </Tab>
+      <Tab title="Docker">
+        ```bash
+        docker run -p 8080:8080 \
+          -e OPENAI_API_BASE=http://host.docker.internal:11434/v1 \
+          -e OPENAI_API_KEY=ollama \
+          -e OPENAI_EMBEDDING_API_BASE=https://api.assetfeed.com/api/v1/models \
+          -e OPENAI_EMBEDDING_API_KEY="$ASSETFEED_API_KEY" \
+          -e PGPT_LLM_DEFAULT=qwen3.5:35b \
+          -e PGPT_EMBEDDING_DEFAULT=assetfeed/assetfeed-embed-v1 \
+          zylonai/private-gpt:latest
+        ```
+
+        `host.docker.internal` is provided by Docker Desktop. On Linux Docker Engine, add `--add-host=host.docker.internal:host-gateway`.
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=http://localhost:11434/v1 \
+          OPENAI_API_KEY=ollama \
+          OPENAI_EMBEDDING_API_BASE=https://api.assetfeed.com/api/v1/models \
+          OPENAI_EMBEDDING_API_KEY="$ASSETFEED_API_KEY" \
+          PGPT_LLM_DEFAULT=qwen3.5:35b \
+          PGPT_EMBEDDING_DEFAULT=assetfeed/assetfeed-embed-v1 \
+          uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+
+    Follow the corresponding [installation guide](/installation/package) first, including PrivateGPT's other required services.
+  </Step>
+</Steps>
+
+---
+
+## Notes
+
+- **The base URL** is `https://api.assetfeed.com/api/v1/models`, not `/v1`. PrivateGPT appends `/embeddings` to it.
+- **Model discovery** reads `<base>/models`, i.e. `https://api.assetfeed.com/api/v1/models/models`. It also lists the reranker and OCR models. PrivateGPT can list all of them as embedding models, but only `assetfeed/assetfeed-embed-v1` serves embeddings, so always set `PGPT_EMBEDDING_DEFAULT`.
+- **Embeddings go to the hosted API**: the text chunks PrivateGPT indexes and the search queries it embeds are sent to AssetFeed. Chat stays on your server.
+- **Changing the embeddings model** after documents are ingested requires re-ingesting them, because the vectors differ between models.
