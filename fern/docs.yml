@@ -107,6 +107,9 @@ navigation:
           - page: HopBase
             slug: providers/hopbase
             path: ./docs/pages/providers/hopbase.mdx
+          - page: Impact Relay
+            slug: providers/impact-relay
+            path: ./docs/pages/providers/impact-relay.mdx
       - section: Integrations
         skip-slug: true
         contents:
