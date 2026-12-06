@@ -1,0 +1,85 @@
+---
+title: "Impact Relay"
+description: "Configure PrivateGPT with Impact Relay for GPT, Claude, Gemini, Grok and open-weight chat models and for embeddings through one OpenAI-compatible base URL."
+---
+
+[Impact Relay](https://impact-relay.com) is a hosted, pay-per-token LLM gateway with an OpenAI-compatible endpoint at `https://api.impact-relay.com/v1`. It serves GPT, Claude, Gemini and Grok models alongside open-weight ones, so you can switch the model PrivateGPT answers with by changing a model ID. PrivateGPT uses it through the existing OpenAI-compatible integration.
+
+The same endpoint serves chat and embeddings, so this setup needs no second server. Embedding models are not returned by `/v1/models`, so PrivateGPT cannot discover them and you declare the embedding model in a profile.
+
+## Capabilities with PrivateGPT
+
+| Capability | Status |
+|---|---|
+| Model discovery (`/v1/models`) | ✅ chat models, with context length and maximum output |
+| Tokenizer endpoint (`/tokenize`) | ❌ |
+| Embeddings | ✅ declared in a profile, not discovered |
+| Tool / function calling | ✅ model-dependent |
+| Structured output (JSON schema) | ✅ model-dependent |
+| Streaming | ✅ |
+| Vision / image input | ✅ model-dependent |
+
+Tool calling, streaming and image input were checked against the live API with `deepseek-v4.1-flash-free`. JSON-schema output was checked with `gemma-4-26b-free` and `qwen3.8-27b-free`; `deepseek-v4.1-flash-free` returned an error for the same request, so test the model you pick.
+
+---
+
+## Setup
+
+<Steps>
+  <Step title="Create a key and pick a chat model">
+    1. Sign in at [impact-relay.com](https://impact-relay.com) and create an API key.
+    2. Set `IMPACT_API_KEY` in your environment or `.env` file. Keep the secret out of committed files.
+
+    ```bash
+    export IMPACT_API_KEY="your-impact-relay-api-key"
+    ```
+
+    3. List the chat models and use one of the IDs unchanged:
+
+    ```bash
+    curl https://api.impact-relay.com/v1/models \
+      -H "Authorization: Bearer $IMPACT_API_KEY"
+    ```
+
+    Each entry carries its price per million tokens. Models whose ID ends in `-free`, and the embedding models, are priced at zero. The other models are paid from a prepaid balance. The [Impact Relay docs](https://impact-relay.com/docs) describe the endpoints and parameters.
+  </Step>
+
+  <Step title="Declare the embedding model">
+    Create `settings-model.yaml` next to `settings.yaml`:
+
+    ```yaml
+    # settings-model.yaml
+    embedding:
+      default_model: qwen3-embedding-0.6b
+
+    models:
+      - name: qwen3-embedding-0.6b
+        type: embedding
+        mode: openai
+        context_window: 8192
+    ```
+
+    `qwen3-embedding-0.6b` returns 1,024-dimensional vectors and accepts inputs of up to 8,192 tokens. PrivateGPT detects the dimension at startup.
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    ```bash
+    OPENAI_API_BASE=https://api.impact-relay.com/v1 \
+      OPENAI_API_KEY="$IMPACT_API_KEY" \
+      PGPT_LLM_DEFAULT=deepseek-v4.1-flash-free \
+      PGPT_PROFILES=model \
+      uv run private-gpt serve
+    ```
+
+    Follow the [local installation guide](/installation/local) first, including PrivateGPT's other required services. To keep the profile in another folder, point `PGPT_SETTINGS_FOLDER` at a folder that holds both `settings.yaml` and `settings-model.yaml`.
+  </Step>
+</Steps>
+
+---
+
+## Notes
+
+- **Chat models are discovered** from `/v1/models` with their context length, so the profile does not need to list them. To pin a model's limits or capabilities yourself, add it to `models` as in the [advanced configuration](/configuration/advanced).
+- **There is no `/tokenize` endpoint**, so PrivateGPT estimates token counts unless you set a `tokenizer` for the model.
+- **Documents leave your machine.** Text sent for embedding and the excerpts PrivateGPT puts into a chat prompt both go to the hosted API. To keep embeddings local, set `OPENAI_EMBEDDING_API_BASE` to your own server, for example a local [Ollama](/providers/ollama) instance.
+- Impact Relay also exposes an Anthropic Messages-compatible endpoint. PrivateGPT uses the OpenAI-compatible one, and Claude models are available on it too.
