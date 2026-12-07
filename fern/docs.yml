@@ -113,6 +113,9 @@ navigation:
           - page: Atlas Cloud
             slug: providers/atlascloud
             path: ./docs/pages/providers/atlascloud.mdx
+          - page: Inference.net
+            slug: providers/inference-net
+            path: ./docs/pages/providers/inference-net.mdx
       - section: Integrations
         skip-slug: true
         contents:
