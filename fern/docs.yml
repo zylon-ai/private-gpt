@@ -107,6 +107,9 @@ navigation:
           - page: HopBase
             slug: providers/hopbase
             path: ./docs/pages/providers/hopbase.mdx
+          - page: Inference.net
+            slug: providers/inference-net
+            path: ./docs/pages/providers/inference-net.mdx
       - section: Integrations
         skip-slug: true
         contents:
