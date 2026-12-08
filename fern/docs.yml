@@ -107,6 +107,9 @@ navigation:
           - page: HopBase
             slug: providers/hopbase
             path: ./docs/pages/providers/hopbase.mdx
+          - page: Atlara
+            slug: providers/atlara
+            path: ./docs/pages/providers/atlara.mdx
       - section: Integrations
         skip-slug: true
         contents:
