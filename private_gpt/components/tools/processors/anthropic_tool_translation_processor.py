@@ -37,7 +37,11 @@ class AnthropicToolTranslationProcessor(ToolProcessor):
     """
 
     async def intercept(self, request: ResolvedChatRequest) -> bool:
-        for tool in request.tool_config.tools:
+        # The pipeline runs each processor once per request, so every tool is
+        # translated in this one pass. Iterate a snapshot: _replace_tool swaps
+        # the list.
+        changed = False
+        for tool in list(request.tool_config.tools):
             if not is_anthropic_server_tool_type(tool.type):
                 continue
 
@@ -48,7 +52,8 @@ class AnthropicToolTranslationProcessor(ToolProcessor):
                     name=internal_name,
                 )
                 _replace_tool(request, tool, [translated])
-                return True
+                changed = True
+                continue
 
             # 2. Client tool → pass-through with canonical schema (caller executes)
             client_spec = resolve_anthropic_client_tool(tool.type)
@@ -64,7 +69,8 @@ class AnthropicToolTranslationProcessor(ToolProcessor):
                 if pass_through == tool:
                     continue
                 _replace_tool(request, tool, [pass_through])
-                return True
+                changed = True
+                continue
 
             # 3. Unknown type → discard
             logger.warning(
@@ -73,6 +79,6 @@ class AnthropicToolTranslationProcessor(ToolProcessor):
                 tool.type,
             )
             _replace_tool(request, tool, [])
-            return True
+            changed = True
 
-        return False
+        return changed
