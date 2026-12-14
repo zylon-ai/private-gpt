@@ -504,15 +504,16 @@ class TreeNode(BaseNode, ABC):
             {node.id_: node for node in root_node.flatten()} if root_node else {}
         )
 
-        # Group nodes by their parent_id
-        missing_parent_ids: set[str] = set()
+        # Group nodes by their parent_id. Missing parents are kept in order of
+        # first appearance (not a set), so the trees come in document order.
+        missing_parent_ids: dict[str, None] = {}
         nodes_by_parent: dict[str | None, list[TreeNode]] = {}
         for node in nodes:
             if node.parent_id not in nodes_by_parent:
                 nodes_by_parent[node.parent_id] = []
             nodes_by_parent[node.parent_id].append(node)
             if node.parent_id and node.parent_id not in nodes_by_id:
-                missing_parent_ids.add(node.parent_id)
+                missing_parent_ids[node.parent_id] = None
 
         # Create all missing parent nodes as PartialTreeNode instances
         for parent_id in missing_parent_ids:
@@ -526,6 +527,15 @@ class TreeNode(BaseNode, ABC):
             else:
                 # If the parent node is missing, create a placeholder node
                 nodes_by_id[parent_id] = PartialNode(id_=parent_id, type="Unknown")
+
+        # A placeholder goes under its own parent when that one is present,
+        # loaded or a placeholder too; otherwise it was lost from every tree.
+        for parent_id in missing_parent_ids:
+            placeholder = nodes_by_id[parent_id]
+            if placeholder.parent_id and placeholder.parent_id in nodes_by_id:
+                nodes_by_parent.setdefault(placeholder.parent_id, []).append(
+                    placeholder
+                )
 
         # Rebuild the tree structure
         for p_id, nodes in nodes_by_parent.items():
@@ -542,7 +552,8 @@ class TreeNode(BaseNode, ABC):
                 # We have a full root node
                 roots[node.id_] = node
             elif nodes_by_id.get(node.parent_id) is None:
-                # We have a partial root node
-                roots[node.parent_id] = node
+                # We have a partial root node. Keyed by its own id: placeholders
+                # sharing a missing parent are separate trees, not replacements.
+                roots[node.id_] = node
 
         return list(roots.values())
