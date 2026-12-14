@@ -107,6 +107,9 @@ navigation:
           - page: HopBase
             slug: providers/hopbase
             path: ./docs/pages/providers/hopbase.mdx
+          - page: Synap402
+            slug: providers/synap402
+            path: ./docs/pages/providers/synap402.mdx
       - section: Integrations
         skip-slug: true
         contents:
