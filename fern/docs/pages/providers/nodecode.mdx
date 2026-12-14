@@ -1,0 +1,109 @@
+---
+title: "Nodecode"
+description: "Use Nodecode as an OpenAI-compatible cloud provider with memory-only zero data retention (ZDR) and 1M context."
+---
+
+[Nodecode](https://nodecode.ai/docs/cyber) provides an OpenAI-compatible inference API at `https://api.nodecode.ai/v1`, operated by Foresight Labs in the Netherlands (EU, GDPR) with [memory-only zero data retention (ZDR)](https://nodecode.ai/zero-data-retention). Prompts and responses are never logged, stored, or used for training.
+
+## Capabilities with PrivateGPT
+
+| Capability | Status |
+|---|---|
+| Model discovery (`/v1/models`) | ✅ |
+| Tokenizer endpoint (`/tokenize`) | ❌ |
+| Embeddings | ❌ (pair with a local embedding model such as Ollama or LlamaCPP) |
+| Tool / function calling | ✅ |
+| Structured output | ✅ |
+| Streaming | ✅ |
+| Vision / image input | ✅ |
+
+---
+
+## Setup
+
+<Steps>
+  <Step title="Get a Nodecode API key">
+    1. Create an account and API key at [nodecode.ai/account/keys](https://nodecode.ai/account/keys). Keys start with `sk-nc-`.
+    2. Top up a pay-as-you-go balance (card or crypto, no KYC).
+    3. Use model ID `nodecode-cyber-v1` (abliterated DeepSeek V4.1 Flash 1017, 1,048,576-token context).
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=https://api.nodecode.ai/v1 \
+          OPENAI_API_KEY=your-nodecode-api-key \
+          private-gpt serve
+        ```
+      </Tab>
+      <Tab title="Docker">
+        ```bash
+        docker run -p 8080:8080 \
+          -e OPENAI_API_BASE=https://api.nodecode.ai/v1 \
+          -e OPENAI_API_KEY=your-nodecode-api-key \
+          zylonai/private-gpt:latest
+        ```
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=https://api.nodecode.ai/v1 \
+          OPENAI_API_KEY=your-nodecode-api-key \
+          uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+
+    <Tip>
+      Store the API key in an `.env` file or export `OPENAI_API_KEY` instead of passing it inline in shell history.
+    </Tip>
+  </Step>
+</Steps>
+
+---
+
+## Model profile example
+
+```yaml
+# settings-model.yaml
+llm:
+  default_model: nodecode-cyber-v1
+
+models:
+  - name: nodecode-cyber-v1
+    type: llm
+    mode: openai
+    context_window: 1048576
+    support_tools: true
+    support_reasoning: true
+    sampling_params:
+      temperature: 0.7
+```
+
+Run with the profile:
+
+```bash
+OPENAI_API_BASE=https://api.nodecode.ai/v1 \
+  OPENAI_API_KEY=your-nodecode-api-key \
+  PGPT_PROFILES=model \
+  uv run private-gpt serve
+```
+
+---
+
+## settings.yaml override
+
+You can also configure the endpoint directly in `settings.yaml`:
+
+```yaml
+openai:
+  api_base: https://api.nodecode.ai/v1
+  api_key: ${NODECODE_API_KEY:}
+```
+
+---
+
+## Notes
+
+- **Embeddings:** Nodecode serves chat and image models (`nodecode-cyber-v1`, `nodecode-decide-v1`, `nodecode-image-v1`) and does not host an `/v1/embeddings` model. For RAG pipelines in PrivateGPT, pair Nodecode with a local embedding server (for example Ollama or LlamaCPP).
+- **Zero data retention:** All requests to `api.nodecode.ai` are processed in RAM with zero prompt logging. See [nodecode.ai/zero-data-retention](https://nodecode.ai/zero-data-retention) and the [Cyber v1 documentation](https://nodecode.ai/docs/cyber).
