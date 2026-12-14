@@ -49,7 +49,8 @@ class NodeSelection(BaseModel):
     """Represents a selection of nodes chosen for processing."""
 
     hit_nodes: list[NodeWithScore]
-    root_nodes: list[DocumentRootNode]
+    # The root of each hit, by position; None when it couldn't be read
+    root_nodes: list[DocumentRootNode | None]
     subtrees: list[ExpansionResult]
 
     @property
@@ -347,25 +348,29 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
 
     def _get_root_nodes_for_hits(
         self, hit_nodes: list[NodeWithScore]
-    ) -> list[DocumentRootNode]:
-        """Get root nodes for the given hit nodes."""
+    ) -> list[DocumentRootNode | None]:
+        """Get the root node of each hit node, None when it can't be read.
+
+        One entry per hit, so a missing root never shifts the pairing of the
+        hits after it.
+        """
         root_ids = [
             node.node.root_id
             for node in hit_nodes
             if isinstance(node.node, TreeNode) and node.node.root_id
         ]
         root_nodes_map = self._get_or_load_root_nodes(root_ids)
-        result = [
+        return [
             root_nodes_map.get(node.node.root_id)
+            if isinstance(node.node, TreeNode) and node.node.root_id
+            else None
             for node in hit_nodes
-            if isinstance(node.node, TreeNode) and node.node.root_id in root_nodes_map
         ]
-        return [node for node in result if node]
 
     def _expand_nodes(
         self,
         hit_nodes: list[NodeWithScore],
-        root_nodes: list[DocumentRootNode],
+        root_nodes: list[DocumentRootNode | None],
         token_limits: list[int],
     ) -> list[ExpansionResult]:
         """Expand nodes to get subtrees with token counts.
@@ -377,9 +382,11 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
             work_items = list(zip(hit_nodes, root_nodes, token_limits, strict=False))
 
             def process_node(
-                work_item: tuple[NodeWithScore, TreeNode, int],
+                work_item: tuple[NodeWithScore, TreeNode | None, int],
             ) -> ExpansionResult:
                 hit_node, root_node, token_limit = work_item
+                if root_node is None:
+                    return ExpansionResult(node_ids=set(), token_count=0)
                 partial_hit_node = root_node.find_self_or_child_by_id(hit_node.node.id_)
 
                 if partial_hit_node:
@@ -466,7 +473,7 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
     def _merge_subtrees(
         self,
         expansion_results: list[ExpansionResult],
-        root_nodes: list[DocumentRootNode],
+        root_nodes: list[DocumentRootNode | None],
     ) -> list[ExpansionResult]:
         """Merge overlapping subtrees.
 
@@ -484,8 +491,15 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
         ]
 
         for i, current in enumerate(results):
+            # An expansion holding nodes was grown in its root
+            root_node = root_nodes[i]
             for j, other in enumerate(results):
-                if i == j or not current.node_ids or not other.node_ids:
+                if (
+                    i == j
+                    or root_node is None
+                    or not current.node_ids
+                    or not other.node_ids
+                ):
                     continue
 
                 if current.node_ids == other.node_ids:
@@ -506,7 +520,7 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
                     # Both expansions charged the shared nodes: charge them once
                     shared_token_count = sum(
                         node.token_count
-                        for node in root_nodes[i].flatten()
+                        for node in root_node.flatten()
                         if node.id_ in intersection
                     )
                     current.node_ids.update(other.node_ids)
@@ -581,7 +595,11 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
         for i, (hit_node, root_node) in enumerate(
             zip(node_selection.hit_nodes, node_selection.root_nodes, strict=False)
         ):
-            if i < len(node_selection.subtrees) and node_selection.subtrees[i].node_ids:
+            if (
+                root_node is not None
+                and i < len(node_selection.subtrees)
+                and node_selection.subtrees[i].node_ids
+            ):
                 filtered_items.append(
                     (hit_node, root_node, node_selection.subtrees[i].node_ids)
                 )
