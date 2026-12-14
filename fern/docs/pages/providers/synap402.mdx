@@ -1,0 +1,85 @@
+---
+title: "Synap402"
+description: "Use Synap402 as an OpenAI-compatible API for open-weight chat and embedding models, with both behind one base URL and one key."
+---
+
+[Synap402](https://synap402.com) is an OpenAI-compatible inference API for open-weight models (Qwen, GPT-OSS, DeepSeek, GLM and others) at `https://synap402.com/v1`. The same endpoint serves chat and embeddings, so PrivateGPT can run against it without a second embeddings server.
+
+## Capabilities with PrivateGPT
+
+| Capability | Status |
+|---|---|
+| Model discovery (`/v1/models`) | ✅ public, includes `context_length` for chat models |
+| Tokenizer endpoint (`/tokenize`) | ❌ |
+| Embeddings | ✅ `qwen3-embedding-0.6b` (1024 dimensions) |
+| Tool / function calling | ✅ model-dependent |
+| Structured output (JSON schema) | ✅ model-dependent |
+| Streaming | ✅ |
+
+Chat, streaming, tool calling, JSON-schema output and embeddings were checked against the live API with `qwen3-coder-30b` and `qwen3-embedding-0.6b`.
+
+---
+
+## Setup
+
+<Steps>
+  <Step title="Get an API key">
+    1. Sign in at [synap402.com](https://synap402.com) and create an API key. Signing in with Google includes a free daily token allowance on `qwen3-coder-30b`, no card required.
+    2. Set `SYNAP402_API_KEY` in your environment or `.env` file. Keep the secret out of committed files.
+
+    ```bash
+    export SYNAP402_API_KEY="your-synap402-api-key"
+    ```
+
+    3. Model IDs, context lengths and per-token prices are listed by the public model endpoint:
+
+    ```bash
+    curl https://synap402.com/v1/models
+    ```
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=https://synap402.com/v1 \
+          OPENAI_API_KEY="$SYNAP402_API_KEY" \
+          PGPT_LLM_DEFAULT=qwen3-coder-30b \
+          PGPT_EMBEDDING_DEFAULT=qwen3-embedding-0.6b \
+          private-gpt serve
+        ```
+      </Tab>
+      <Tab title="Docker">
+        ```bash
+        docker run -p 8080:8080 \
+          -e OPENAI_API_BASE=https://synap402.com/v1 \
+          -e OPENAI_API_KEY="$SYNAP402_API_KEY" \
+          -e PGPT_LLM_DEFAULT=qwen3-coder-30b \
+          -e PGPT_EMBEDDING_DEFAULT=qwen3-embedding-0.6b \
+          zylonai/private-gpt:latest
+        ```
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=https://synap402.com/v1 \
+          OPENAI_API_KEY="$SYNAP402_API_KEY" \
+          PGPT_LLM_DEFAULT=qwen3-coder-30b \
+          PGPT_EMBEDDING_DEFAULT=qwen3-embedding-0.6b \
+          uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+
+    Follow the corresponding [installation guide](/installation/package) first, including PrivateGPT's other required services.
+  </Step>
+</Steps>
+
+---
+
+## Notes
+
+- `/v1/models` lists chat and embedding models together. Set `PGPT_LLM_DEFAULT` to a chat model and `PGPT_EMBEDDING_DEFAULT` to an embedding model.
+- Chat models report `context_length` in `/v1/models`, so PrivateGPT can set the context window automatically.
+- If you change the embedding model later, re-ingest your documents: vectors from different embedding models are not comparable.
+- Model availability can change. Refresh `/v1/models` rather than hardcoding a list.
+- Zero data retention: prompts and completions are never stored or used for training. Retrieved document excerpts that PrivateGPT puts into a prompt are sent to the hosted API.
