@@ -105,6 +105,29 @@ With `simple_text`, the tool returns the provider's excerpts directly. To try
 it on your running server, send `{"query":"NASA Voyager interstellar mission"}`
 to `POST /v1/tools/web-search`, or enable **Web** in a Workbench chat.
 
+### Search with AI/ML API
+
+Set `web_search.provider: aimlapi` to search through the
+[AI/ML API Toolbox](https://docs.aimlapi.com/quickstart/toolbox). This runs the
+`web/search` tool at `https://tools.aimlapi.com` and returns titles, URLs and
+snippets. Set `PGPT_AIMLAPI_API_KEY` to your AI/ML API key
+([aimlapi.com/app/keys](https://aimlapi.com/app/keys)). The key is only sent to
+`tools.aimlapi.com`, and redirects are not followed. Each search is billed to
+your AI/ML API balance and capped by `aimlapi.max_cost_usd`.
+
+```yaml
+web_fetch:
+  enabled: true
+
+web_search:
+  enabled: true
+  provider: aimlapi
+  processor: simple_text
+
+aimlapi:
+  api_key: ${PGPT_AIMLAPI_API_KEY:}
+```
+
 ### Settings
 
 | Setting | Description |
@@ -112,7 +135,7 @@ to `POST /v1/tools/web-search`, or enable **Web** in a Workbench chat.
 | `web_fetch.enabled` | Enables URL fetching and text extraction. |
 | `web_fetch.timeout_seconds` | Timeout for fetching a page. |
 | `web_search.enabled` | Enables web search. |
-| `web_search.provider` | Search provider. Built-in options are `brave`, `mock`, and `parallel`. |
+| `web_search.provider` | Search provider. Built-in options are `aimlapi`, `brave`, `mock`, and `parallel`. |
 | `web_search.processor` | Post-processing strategy for results. |
 | `web_search.num_links` | Maximum number of fetched search results. |
 | `web_search.mode_quality` | Preset that controls the fast vs accurate parameter block. |
@@ -122,3 +145,6 @@ to `POST /v1/tools/web-search`, or enable **Web** in a Workbench chat.
 | `brave.rate_limit` | Minimum seconds between Brave API requests. |
 | `parallel.api_key` | Optional Parallel API key. |
 | `parallel.timeout` | Timeout in seconds for searching with Parallel. |
+| `aimlapi.api_key` | AI/ML API key. Required when using `provider: aimlapi`. |
+| `aimlapi.timeout` | Timeout in seconds for searching with AI/ML API. |
+| `aimlapi.max_cost_usd` | Maximum USD a single AI/ML API search may be billed. |

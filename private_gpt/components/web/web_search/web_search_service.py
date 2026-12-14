@@ -136,6 +136,12 @@ class WebSearchService:
             )
 
             self._provider = ParallelSearchProvider(self._settings)
+        elif self._settings.web_search.provider == "aimlapi":
+            from private_gpt.components.web.web_search.providers.aimlapi import (
+                AimlapiSearchProvider,
+            )
+
+            self._provider = AimlapiSearchProvider(self._settings)
         else:
             logger.error(
                 f"Unsupported web search provider: {self._settings.web_search.provider}"
@@ -149,9 +155,10 @@ class WebSearchService:
                 CachedProvider,
             )
 
-            if self._settings.web_search.provider == "parallel":
+            if self._settings.web_search.provider in ("parallel", "aimlapi"):
                 self._provider = CachedProvider(
-                    self._provider, cache_dir=".cache/web_search/parallel"
+                    self._provider,
+                    cache_dir=f".cache/web_search/{self._settings.web_search.provider}",
                 )
             else:
                 self._provider = CachedProvider(self._provider)
