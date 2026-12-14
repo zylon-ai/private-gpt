@@ -263,7 +263,7 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
         expansion_results = self._expand_nodes(hit_nodes, root_nodes, token_limits)
 
         # Try merging subtrees
-        merged_expansion_results = self._merge_subtrees(expansion_results)
+        merged_expansion_results = self._merge_subtrees(expansion_results, root_nodes)
         node_selection = NodeSelection(
             hit_nodes=hit_nodes,
             root_nodes=root_nodes,
@@ -464,12 +464,15 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
         return final_score
 
     def _merge_subtrees(
-        self, expansion_results: list[ExpansionResult]
+        self,
+        expansion_results: list[ExpansionResult],
+        root_nodes: list[DocumentRootNode],
     ) -> list[ExpansionResult]:
         """Merge overlapping subtrees.
 
         Args:
             expansion_results: List of expansion results
+            root_nodes: The root each result was expanded in, by position
 
         Returns:
             list[ExpansionResult]: Updated expansion results after merging
@@ -500,9 +503,15 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
                 intersection_percentage = len(intersection) / len(current.node_ids)
 
                 if intersection_percentage > self.overlap_threshold:
+                    # Both expansions charged the shared nodes: charge them once
+                    shared_token_count = sum(
+                        node.token_count
+                        for node in root_nodes[i].flatten()
+                        if node.id_ in intersection
+                    )
                     current.node_ids.update(other.node_ids)
-                    current.token_count = (  # Estimated
-                        current.token_count + other.token_count
+                    current.token_count = (
+                        current.token_count + other.token_count - shared_token_count
                     )
 
                     other.node_ids = set()
