@@ -1,8 +1,11 @@
 import asyncio
 import builtins
+import wave
+from io import BytesIO
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+import numpy as np
 import pytest
 from llama_index.core.base.llms.types import AudioBlock
 from llama_index.core.llms import LLM, ChatMessage
@@ -81,6 +84,43 @@ def create_test_audio_block() -> AudioBlock:
 
 
 test_audio_blocks: list[AudioBlock] = [create_test_audio_block()]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("frequencies", [(440,), (440, 880)])
+async def test_denoising_preserves_pcm_frames_and_channels(
+    frequencies: tuple[int, ...],
+) -> None:
+    pytest.importorskip("pydub")
+    pytest.importorskip("noisereduce")
+    rate = 16000
+    time = np.arange(rate) / rate
+    tones = np.sin(2 * np.pi * time[:, None] * frequencies)
+    buffer = BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(len(frequencies))
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        wav.writeframes((tones * 12000).astype("<i2").tobytes())
+
+    block = AudioBlock(audio=buffer.getvalue(), format="audio/wav")
+    workflow = AudioProcessingWorkflow(audio_multimodal_llm=MockLLM())
+    result = await workflow._preprocess_audio(
+        block,
+        TranscriptionStrategy(
+            type="speech", enhance_audio=True, has_background_noise=True
+        ),
+    )
+
+    assert result is not block
+    with wave.open(result.resolve_audio(), "rb") as wav:
+        assert wav.getnframes() == rate
+        assert wav.getframerate() == rate
+        assert wav.getsampwidth() == 2
+        assert wav.getnchannels() == len(frequencies)
+        samples = np.frombuffer(wav.readframes(rate), dtype="<i2")
+    spectrum = np.abs(np.fft.rfft(samples.reshape(-1, len(frequencies)), axis=0))
+    assert tuple(spectrum.argmax(axis=0)) == frequencies
 
 
 @pytest.mark.asyncio

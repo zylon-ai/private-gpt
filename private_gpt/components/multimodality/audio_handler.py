@@ -899,11 +899,17 @@ class AudioProcessingWorkflow(Workflow):
             sample_rate = audio_segment.frame_rate
 
             if strategy.has_background_noise:
-                samples = nr.reduce_noise(
-                    y=samples.astype(float),
+                # pydub interleaves samples. noisereduce expects channels first.
+                channels = samples.reshape(-1, audio_segment.channels).T
+                denoised = nr.reduce_noise(
+                    y=channels.astype(float),
                     sr=sample_rate,
                     stationary=True,
                     prop_decrease=0.8,
+                )
+                limits = np.iinfo(samples.dtype)
+                samples = np.clip(np.rint(denoised.T), limits.min, limits.max).astype(
+                    samples.dtype
                 )
 
             enhanced_segment = AudioSegment(
