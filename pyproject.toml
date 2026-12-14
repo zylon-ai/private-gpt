@@ -242,6 +242,9 @@ tool-database = [
 tool-web-scraping = [
     "playwright==1.60.0",
 ]
+tool-web-search-webrouter = [
+    "webrouter>=0.17,<1",
+]
 tools = [
     "private-gpt[tool-mcp,tool-tabular,tool-database,tool-web-scraping]",
 ]
