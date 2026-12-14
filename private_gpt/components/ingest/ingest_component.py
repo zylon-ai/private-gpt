@@ -1,4 +1,5 @@
 import logging
+import uuid
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -29,6 +30,7 @@ from private_gpt.components.ingest.progress.models import (
 from private_gpt.components.ingest.utils import FileInfo
 from private_gpt.components.llm.llm_component import LLMComponent
 from private_gpt.components.node_store.node_store_component import NodeStoreComponent
+from private_gpt.components.readers.nodes.tree_node import TreeNode
 from private_gpt.paths import local_data_path
 from private_gpt.settings.settings import Settings
 from private_gpt.utils.async_utils import run_sync
@@ -40,6 +42,37 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
+
+
+def _assign_new_node_ids(nodes: "Sequence[BaseNode]") -> None:
+    """Give every node a new id, in place.
+
+    References between the nodes (tree links and relationships) are rewritten
+    to the new ids, so the nodes keep forming the same tree without sharing an
+    id with the originals.
+    """
+    # Link the stored nodes back into one tree, so the document root serializes
+    # its real children instead of the partial nodes it was loaded with
+    TreeNode.rebuild_tree([node for node in nodes if isinstance(node, TreeNode)])
+
+    # Keyed by object so a node reached twice is only renamed once
+    tree_nodes: dict[int, BaseNode] = {}
+    for node in nodes:
+        # A document root also holds the tree of its descendants
+        for n in node.flatten() if isinstance(node, TreeNode) else [node]:
+            tree_nodes[id(n)] = n
+
+    new_ids = {node.id_: str(uuid.uuid4()) for node in tree_nodes.values()}
+    for node in tree_nodes.values():
+        node.id_ = new_ids[node.id_]
+        if isinstance(node, TreeNode):
+            if node.parent_id:
+                node.parent_id = new_ids.get(node.parent_id, node.parent_id)
+            if node.root_id:
+                node.root_id = new_ids.get(node.root_id, node.root_id)
+        for related in node.relationships.values():
+            for info in related if isinstance(related, list) else [related]:
+                info.node_id = new_ids.get(info.node_id, info.node_id)
 
 
 @singleton
@@ -148,11 +181,15 @@ class IngestComponent:
                 # Take only one since all artifacts are the same
                 chosen_nodes = grouped_nodes.popitem()[1]
 
+                # Store them under new ids: keeping the stored ids would
+                # overwrite the source artifact's nodes instead of adding a copy
+                _assign_new_node_ids(chosen_nodes)
+
                 # Update artifact and collection metadata with the new values
                 for node in chosen_nodes:
                     node.metadata[MetadataKeys.ARTIFACT_ID.value] = artifact
                     node.metadata[MetadataKeys.COLLECTION.value] = collection
-                return True, nodes
+                return True, chosen_nodes
 
         # 3. No nodes found
         return False, None
