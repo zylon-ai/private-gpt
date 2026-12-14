@@ -260,24 +260,56 @@ class IngestComponent:
                 max_truncate_length=max_context_window * 10,  # 10x context window
             )
 
-            # 1. Delete previous nodes, to avoid duplicates
-            self.node_store_component.delete_filtered_nodes(
-                collection=collection,
-                artifacts=[artifact],
-            )
+            # 1. Find the nodes already stored, so the previous content of the
+            # artifact is only replaced once the new nodes are stored
+            previous_node_ids = {
+                node.node_id
+                for node in self.node_store_component.filtered_nodes(
+                    collection=collection,
+                    artifacts=[artifact],
+                )
+            }
+            new_node_ids = {node.node_id for node in nodes}
+            existing_node_ids = {
+                node.node_id
+                for node in self.node_store_component.get_nodes(
+                    collection=collection,
+                    node_ids=list(new_node_ids),
+                )
+            }
 
             # 2. Insert nodes
             inserted_nodes: Sequence[BaseNode] = []
-            if use_async:
-                inserted_nodes = run_sync(
-                    extended_index.ainsert(nodes, notify=notify_publisher)
-                )
-            else:
-                inserted_nodes = extended_index.insert(nodes, notify=notify_publisher)
+            try:
+                if use_async:
+                    inserted_nodes = run_sync(
+                        extended_index.ainsert(nodes, notify=notify_publisher)
+                    )
+                else:
+                    inserted_nodes = extended_index.insert(
+                        nodes, notify=notify_publisher
+                    )
+            except Exception:
+                # Undo a partial insertion, keeping the nodes stored before it
+                added_node_ids = new_node_ids - existing_node_ids
+                if added_node_ids:
+                    self.node_store_component.delete_nodes(
+                        collection=collection,
+                        node_ids=list(added_node_ids),
+                    )
+                raise
 
             if not inserted_nodes:
                 raise InvalidFileError(
                     errors=[IngestionLoadErrors.NO_VALID_NODES], warnings=warnings
+                )
+
+            # 3. Delete previous nodes, to avoid duplicates
+            stale_node_ids = previous_node_ids - new_node_ids
+            if stale_node_ids:
+                self.node_store_component.delete_nodes(
+                    collection=collection,
+                    node_ids=list(stale_node_ids),
                 )
 
             index.summary = ArtifactIndexStatus.POPULATED.value
