@@ -493,52 +493,60 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
         for i, current in enumerate(results):
             # An expansion holding nodes was grown in its root
             root_node = root_nodes[i]
-            for j, other in enumerate(results):
-                if (
-                    i == j
-                    or root_node is None
-                    or not current.node_ids
-                    or not other.node_ids
-                ):
-                    continue
+            # Absorbing an expansion can make this one overlap another it
+            # already compared: sweep again until it absorbs none, so no two
+            # expansions left share a node. Every expansion overlapping
+            # another, directly or through a third, ends in the first of them.
+            absorbed = True
+            while absorbed:
+                absorbed = False
+                for j, other in enumerate(results):
+                    if (
+                        i == j
+                        or root_node is None
+                        or not current.node_ids
+                        or not other.node_ids
+                    ):
+                        continue
 
-                if current.node_ids == other.node_ids:
-                    # Same element or duplicate
-                    other.node_ids = set()  # Clear
-                    other.token_count = 0
-                    continue
+                    if current.node_ids == other.node_ids:
+                        # Same element or duplicate
+                        other.node_ids = set()  # Clear
+                        other.token_count = 0
+                        continue
 
-                intersection = current.node_ids.intersection(other.node_ids)
-                if (
-                    len(current.node_ids) == 0
-                ):  # Skip if current is empty (already merged)
-                    continue
+                    intersection = current.node_ids.intersection(other.node_ids)
+                    if (
+                        len(current.node_ids) == 0
+                    ):  # Skip if current is empty (already merged)
+                        continue
 
-                intersection_percentage = len(intersection) / len(current.node_ids)
+                    intersection_percentage = len(intersection) / len(current.node_ids)
 
-                if intersection_percentage > self.overlap_threshold:
-                    # Both expansions charged the shared nodes: charge them once
-                    shared_token_count = sum(
-                        node.token_count
-                        for node in root_node.flatten()
-                        if node.id_ in intersection
-                    )
-                    current.node_ids.update(other.node_ids)
-                    current.token_count = (
-                        current.token_count + other.token_count - shared_token_count
-                    )
-
-                    other.node_ids = set()
-                    other.token_count = 0
-                elif intersection_percentage > 0:
-                    other.node_ids.difference_update(intersection)
-                    other.token_count = int(
-                        other.token_count
-                        * (
-                            len(other.node_ids)
-                            / (len(other.node_ids) + len(intersection))
+                    if intersection_percentage > self.overlap_threshold:
+                        # Both expansions charged the shared nodes: charge them once
+                        shared_token_count = sum(
+                            node.token_count
+                            for node in root_node.flatten()
+                            if node.id_ in intersection
                         )
-                    )
+                        current.node_ids.update(other.node_ids)
+                        current.token_count = (
+                            current.token_count + other.token_count - shared_token_count
+                        )
+
+                        other.node_ids = set()
+                        other.token_count = 0
+                        absorbed = True
+                    elif intersection_percentage > 0:
+                        other.node_ids.difference_update(intersection)
+                        other.token_count = int(
+                            other.token_count
+                            * (
+                                len(other.node_ids)
+                                / (len(other.node_ids) + len(intersection))
+                            )
+                        )
 
         return results
 
