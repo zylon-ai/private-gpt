@@ -62,7 +62,14 @@ class AnthropicToolTranslationProcessor(ToolProcessor):
                     name=tool.name or client_spec.name,
                     type=tool.type,
                     description=tool.description or client_spec.description,
-                    input_schema=tool.input_schema or client_spec.input_schema,
+                    # A body without input_schema arrives with the request
+                    # model's default, an object schema with no properties:
+                    # only a schema that declares properties is the caller's.
+                    input_schema=(
+                        tool.input_schema
+                        if tool.input_schema and tool.input_schema.get("properties")
+                        else client_spec.input_schema
+                    ),
                     runtime=tool.runtime,
                     defer_loading=tool.defer_loading,
                 )

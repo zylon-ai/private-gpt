@@ -75,3 +75,26 @@ async def test_every_date_versioned_tool_is_translated_in_one_pass() -> None:
     ]
     assert tools[2].input_schema
     assert await processor.intercept(request) is False
+
+
+@pytest.mark.asyncio
+async def test_client_tool_gets_canonical_schema_when_request_sent_none() -> None:
+    # A request body that leaves out input_schema arrives with the request
+    # model's default, an object schema without properties; the canonical
+    # schema must replace it.
+    request = ResolvedChatRequest(
+        messages=[],
+        tool_config=ResolvedToolConfig(
+            tools=[
+                ToolSpec(
+                    name="bash",
+                    type="bash_20250124",
+                    input_schema={"type": "object", "properties": {}},
+                )
+            ]
+        ),
+        context=ResolvedContextConfig(correlation_id="correlation-id"),
+    )
+
+    assert await AnthropicToolTranslationProcessor().intercept(request) is True
+    assert request.tool_config.tools[0].input_schema["properties"]
