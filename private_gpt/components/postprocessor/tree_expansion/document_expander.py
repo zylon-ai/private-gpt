@@ -212,6 +212,11 @@ class DocumentTreeExpander:
                 node_id not in self.result_nodes_ids for node_id in all_children
             ):
                 self.result_nodes_ids.discard(current_node.id_)
+                # The dropped node is not picked: give back what visiting it
+                # charged, so the walk charges exactly the nodes it picks.
+                self._remaining_tokens += self._get_token_count(
+                    current_node, include_subtree=False
+                )
 
         elif result == ExpansionResult.CONTINUE:
             logger.debug(f"Expanded node: {current_node}")
