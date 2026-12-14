@@ -19,6 +19,7 @@ if TYPE_CHECKING:
         CallToolResult,
         ImageContent,
         ListToolsResult,
+        PaginatedRequestParams,
         TextContent,
     )
 else:
@@ -41,6 +42,7 @@ else:
         CallToolResult,
         ImageContent,
         ListToolsResult,
+        PaginatedRequestParams,
         TextContent,
     )
 
@@ -359,7 +361,19 @@ class PersistentMCPClient:
 
     async def list_tools(self) -> ListToolsResult:
         async with self._run_session() as session:
-            return await session.list_tools()
+            result = await session.list_tools()
+            tools = list(result.tools)
+            cursor = result.next_cursor
+            seen_cursors: set[str] = set()
+            # Stop on a repeated cursor so a faulty server cannot loop forever.
+            while cursor is not None and cursor not in seen_cursors:
+                seen_cursors.add(cursor)
+                page = await session.list_tools(
+                    params=PaginatedRequestParams(cursor=cursor)
+                )
+                tools.extend(page.tools)
+                cursor = page.next_cursor
+            return result.model_copy(update={"tools": tools, "next_cursor": None})
 
     async def call_tool(
         self,
