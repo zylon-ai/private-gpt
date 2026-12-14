@@ -172,15 +172,34 @@ class CeleryToolScheduler(BaseToolScheduler):
             request.tool_name,
             self._settings.scheduler.tools.celery_queue,
         )
+        # A failed execution is an error result, as in local mode; only a
+        # cancellation propagates. Otherwise the HTTP layer would answer a
+        # 4xx or 5xx chosen by the exception's type.
         try:
             response_data = await to_thread(
                 wait_for_celery_result,
                 result,
                 self._settings.scheduler.tools.callback_timeout_seconds,
             )
-        except (CancelledError, CeleryTimeoutError):
+        except CancelledError:
             await self.cancel_task(str(result.id))
             raise
+        except CeleryTimeoutError as exc:
+            await self.cancel_task(str(result.id))
+            logger.warning("Remote tool '%s' timed out: %s", request.tool_name, exc)
+            return build_error_response(request, exc)
+        except Exception as exc:
+            logger.exception("Remote tool '%s' execution failed", request.tool_name)
+            return build_error_response(request, exc)
+
+        # A revoked task is not "failed": its result is the TaskRevokedError.
+        if isinstance(response_data, BaseException):
+            logger.warning(
+                "Remote tool '%s' ended without a result: %r",
+                request.tool_name,
+                response_data,
+            )
+            return build_error_response(request, response_data)
 
         from private_gpt.components.tools.remote_execution import ToolExecutionResponse
 

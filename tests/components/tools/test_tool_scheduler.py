@@ -4,6 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from celery.exceptions import TaskRevokedError
+from celery.exceptions import TimeoutError as CeleryTimeoutError
 
 from private_gpt.celery.result import wait_for_celery_result
 from private_gpt.components.chat.models.chat_config_models import ToolSpec
@@ -152,3 +154,68 @@ async def test_celery_tool_scheduler_cancel_revokes_task(
         while not celery_app.control.revoke.called:
             await asyncio.sleep(0.01)
     celery_app.control.revoke.assert_called_once_with("task-abc", terminate=True)
+
+
+def _celery_scheduler() -> CeleryToolScheduler:
+    return CeleryToolScheduler(
+        settings=SimpleNamespace(
+            scheduler=SimpleNamespace(
+                tools=SimpleNamespace(celery_queue="tools", callback_timeout_seconds=42)
+            )
+        ),
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("wait_outcome", "message"),
+    [
+        # The worker's task failed (state FAILURE): its exception is raised.
+        (RuntimeError("worker lost"), "worker lost"),
+        # The wait reached callback_timeout_seconds.
+        (CeleryTimeoutError("Task task-1 timed out"), "Task task-1 timed out"),
+    ],
+)
+async def test_celery_tool_scheduler_execute_returns_error_result_on_remote_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    wait_outcome: Exception,
+    message: str,
+) -> None:
+    # As in local mode, a failed execution is an error result, never an
+    # exception that the HTTP layer turns into a 4xx or 5xx by its type.
+    async_result = MagicMock(id="task-1")
+    monkeypatch.setattr(
+        "private_gpt.components.tools.tool_scheduler.dispatch_task",
+        MagicMock(return_value=async_result),
+    )
+    monkeypatch.setattr(
+        "private_gpt.components.tools.tool_scheduler.to_thread",
+        AsyncMock(side_effect=wait_outcome),
+    )
+    scheduler = _celery_scheduler()
+    scheduler.cancel_task = AsyncMock(return_value=True)  # type: ignore[method-assign]
+
+    response = await scheduler.execute(tool_request())
+
+    assert isinstance(response.outcome, ToolExecutionFailure)
+    assert response.outcome.error.message == message
+
+
+@pytest.mark.anyio
+async def test_celery_tool_scheduler_execute_returns_error_result_when_revoked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A revoked task is not "failed": its result is the TaskRevokedError itself.
+    monkeypatch.setattr(
+        "private_gpt.components.tools.tool_scheduler.dispatch_task",
+        MagicMock(return_value=MagicMock(id="task-1")),
+    )
+    monkeypatch.setattr(
+        "private_gpt.components.tools.tool_scheduler.to_thread",
+        AsyncMock(return_value=TaskRevokedError("revoked")),
+    )
+
+    response = await _celery_scheduler().execute(tool_request())
+
+    assert isinstance(response.outcome, ToolExecutionFailure)
+    assert response.outcome.error.message == "revoked"
