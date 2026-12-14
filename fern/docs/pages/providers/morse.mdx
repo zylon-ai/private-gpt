@@ -3,7 +3,7 @@ title: "Morse"
 description: "Configure PrivateGPT with Morse, a private OpenAI-compatible API for open-weight models with a privacy tier per request, and a separate local embeddings server."
 ---
 
-[Morse](https://trymorse.ai/inference?src=gh-private-gpt) is a private, OpenAI-compatible inference API at `https://inference.trymorse.ai/v1`: 80+ open-weight models at a privacy tier you choose per request or per API key (Private, TEE or E2EE). A request no endpoint can meet is refused, never sent to a lower tier. Its enclave is open source and attestable ([morse-enclave](https://github.com/trymorse/morse-enclave)). PrivateGPT uses it through the existing OpenAI-compatible integration.
+[Morse](https://trymorse.ai/inference) is an OpenAI-compatible inference API at `https://inference.trymorse.ai/v1` that serves open-weight models at a privacy tier you choose per request or per API key (Private, TEE or E2EE). PrivateGPT uses it through the existing OpenAI-compatible integration.
 
 Morse serves chat models. This setup sends chat requests to Morse and keeps embeddings on your existing embedding setup, for example a local [Ollama](/providers/ollama) server, so your documents are embedded on your machine. It works with PrivateGPT's existing backend.
 
@@ -91,7 +91,7 @@ Morse serves chat models. This setup sends chat requests to Morse and keeps embe
 - **TEE**: the model runs in a hardware enclave whose attestation Morse checks before passing the request on.
 - **E2EE**: the request is encrypted on your machine and opened only inside a verified enclave (needs Morse's local sidecar, [morse-seal](https://github.com/trymorse/morse-seal)).
 
-Set a floor per API key in the console, or per request as described in the [docs](https://trymorse.ai/inference/docs). Providers see Morse as the customer, not your account or IP address.
+Set a floor per API key in the console, or per request as described in the [docs](https://trymorse.ai/inference/docs).
 
 ## Models and capabilities
 

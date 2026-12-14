@@ -18,11 +18,12 @@ def to_message(
     exception: BaseException | None = None,
     stop_reason: str | StopReasonEnum | None = None,
     usage: Usage | dict[str, Any] | None = None,
+    model: str | None = None,
 ) -> Message | FatalError:
     if isinstance(exception, BaseException):
         return FatalError.from_exception(exception)
 
-    return Message(
+    message = Message(
         content=content or [],
         stop_reason=str(
             StopReasonEnum(stop_reason)
@@ -35,6 +36,9 @@ def to_message(
         if usage
         else Usage(),
     )
+    if model:
+        message.model = model
+    return message
 
 
 async def to_sse_stream(
