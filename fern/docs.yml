@@ -110,6 +110,9 @@ navigation:
           - page: Atlas Cloud
             slug: providers/atlascloud
             path: ./docs/pages/providers/atlascloud.mdx
+          - page: Morse
+            slug: providers/morse
+            path: ./docs/pages/providers/morse.mdx
       - section: Integrations
         skip-slug: true
         contents:
