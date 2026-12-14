@@ -181,9 +181,13 @@ async def test_parallel_transports_close_on_timeout_or_cancellation(
         if request.method == "GET":
             return web.Response(status=405)
         if request.method == "DELETE":
+            # The SDK waits for DELETE before cancelling the outstanding POST.
+            await asyncio.sleep(0.1)
             closed.set()
             return web.Response(status=204)
         call = await request.json()
+        if call["method"] == "notifications/cancelled":
+            return web.Response(status=202)
         if call["method"] == "tools/call":
             started.set()
             await release.wait()

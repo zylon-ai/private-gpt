@@ -46,7 +46,7 @@ class ParallelSearchProvider(BaseWebSearchProvider):
     async def make_query(
         self, query: str, num_links: int, **kwargs: Any
     ) -> list[WebSearchResult]:
-        from httpx2 import AsyncClient
+        from httpx2 import AsyncClient, Timeout
         from mcp import ClientSession, MCPError
         from mcp.client.streamable_http import streamable_http_client
         from mcp.types import CallToolResult
@@ -70,7 +70,9 @@ class ParallelSearchProvider(BaseWebSearchProvider):
         async with (
             ParallelMCPClient(
                 headers=headers,
-                timeout=self._settings.timeout,
+                # Both the query and DELETE have asyncio deadlines. A separate
+                # read timeout can fire on the pending POST while MCP sends DELETE.
+                timeout=Timeout(self._settings.timeout, read=None),
                 trust_env=self._network.proxy.enabled,
                 follow_redirects=False,
             ) as client,
