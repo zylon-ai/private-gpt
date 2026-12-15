@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 from typing import TYPE_CHECKING, Literal
 
 from llama_index.core.base.llms.types import MessageRole
@@ -86,7 +87,7 @@ async def preprocess_document_message(
     max_concurrency: int | None = None,
     return_type: Literal["user_message", "tool_result"] = "user_message",
     image_description: TransformationReadersSettings | None = None,
-) -> AsyncIterator[DocumentProcessingResponse]:
+) -> AsyncGenerator[DocumentProcessingResponse, None]:
     """Preprocess a message by converting DocumentBlock sources in parallel.
 
     max_concurrency limits how many documents are converted simultaneously.
@@ -124,47 +125,50 @@ async def preprocess_document_message(
                 return await _process_document(doc, convert_service, image_description)
         return await _process_document(doc, convert_service, image_description)
 
-    results = await asyncio.gather(
-        *[_bounded(doc) for doc in document_blocks],
-        return_exceptions=True,
-    )
-
+    # Start together, but report each index without waiting for later documents.
+    tasks = [asyncio.create_task(_bounded(doc)) for doc in document_blocks]
     converted_blocks: list[LITextBlock] = []
-    for i, result in enumerate(results):
-        reference = document_blocks[i].title
-        if isinstance(result, BaseException):
-            yield DocumentProcessingResponse(
-                processing_status=DocumentProcessingStatus(
-                    status="failed",
-                    doc_index=i,
-                    reference=reference,
-                    error_detail=str(result),
-                )
-            )
-            converted_blocks.append(
-                LITextBlock(
-                    text=(
-                        "The user has included document(s) in their message. "
-                        "However, we were unable to process the document content. "
-                        "Please inform the user that document processing failed."
+    try:
+        for i, task in enumerate(tasks):
+            (result,) = await asyncio.gather(task, return_exceptions=True)
+            reference = document_blocks[i].title
+            if isinstance(result, BaseException):
+                yield DocumentProcessingResponse(
+                    processing_status=DocumentProcessingStatus(
+                        status="failed",
+                        doc_index=i,
+                        reference=reference,
+                        error_detail=str(result),
                     )
                 )
-            )
-        else:
-            content: list[ResultContentBlockType] = (
-                [TextBlock(text=f"Converted document {i + 1} of {n}.")]
-                if return_type == "user_message"
-                else from_tool_output(result)
-            )
-            yield DocumentProcessingResponse(
-                processing_status=DocumentProcessingStatus(
-                    status="completed",
-                    doc_index=i,
-                    reference=reference,
-                    content=content,
+                converted_blocks.append(
+                    LITextBlock(
+                        text=(
+                            "The user has included document(s) in their message. "
+                            "However, we were unable to process the document content. "
+                            "Please inform the user that document processing failed."
+                        )
+                    )
                 )
-            )
-            converted_blocks.append(result)
+            else:
+                content: list[ResultContentBlockType] = (
+                    [TextBlock(text=f"Converted document {i + 1} of {n}.")]
+                    if return_type == "user_message"
+                    else from_tool_output(result)
+                )
+                yield DocumentProcessingResponse(
+                    processing_status=DocumentProcessingStatus(
+                        status="completed",
+                        doc_index=i,
+                        reference=reference,
+                        content=content,
+                    )
+                )
+                converted_blocks.append(result)
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     final_blocks = list(message.blocks)
     if return_type == "user_message":
@@ -193,7 +197,7 @@ async def preprocess_document_history(
     max_concurrency: int | None = None,
     return_type: Literal["user_message", "tool_result"] = "user_message",
     image_description: TransformationReadersSettings | None = None,
-) -> AsyncIterator[DocumentProcessingResponse]:
+) -> AsyncGenerator[DocumentProcessingResponse, None]:
     """Preprocess documents in the last user message only.
 
     Document blocks are stripped from all other history messages.
@@ -215,17 +219,19 @@ async def preprocess_document_history(
 
     for message in reversed(chat_history):
         if message.role == MessageRole.USER and is_last_user_message:
-            async for response in preprocess_document_message(
+            responses = preprocess_document_message(
                 message,
                 convert_service=convert_service,
                 max_concurrency=max_concurrency,
                 return_type=return_type,
                 image_description=image_description,
-            ):
-                if response.processing_status is not None:
-                    yield response
-                if response.message is not None:
-                    preprocessed_history.append(response.message)
+            )
+            async with aclosing(responses):
+                async for response in responses:
+                    if response.processing_status is not None:
+                        yield response
+                    if response.message is not None:
+                        preprocessed_history.append(response.message)
             is_last_user_message = False
         else:
             remaining_kwargs = {

@@ -1,4 +1,6 @@
+import asyncio
 import base64
+from contextlib import aclosing
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -7,6 +9,7 @@ from llama_index.core.llms import ChatMessage, MessageRole
 
 from private_gpt.components.chat.processors.chat_history.documents.document_preprocessor import (
     DocumentProcessingResponse,
+    preprocess_document_history,
     preprocess_document_message,
 )
 from private_gpt.events.models import DocumentBlock
@@ -84,6 +87,44 @@ def url_message() -> ChatMessage:
 
 
 class TestDocumentPreprocessing:
+    async def test_first_result_precedes_later_conversion(
+        self, convert_service: MagicMock
+    ) -> None:
+        release = asyncio.Event()
+        docs = [
+            DocumentBlock(
+                title=title,
+                source=DocumentBlock.PlainTextSource(
+                    type="text", data=title, media_type="text/plain"
+                ),
+            )
+            for title in ("first", "second")
+        ]
+
+        async def convert(doc: DocumentBlock, *_args: object) -> TextBlock:
+            if doc.title == "second":
+                await release.wait()
+            return TextBlock(text=doc.title or "")
+
+        with patch(
+            "private_gpt.components.chat.processors.chat_history.documents."
+            "document_preprocessor._process_document",
+            new=convert,
+        ):
+            stream = preprocess_document_history(
+                [_msg(*docs)], convert_service, max_concurrency=2
+            )
+            async with aclosing(stream), asyncio.timeout(2):
+                for i in range(2):
+                    start = (await anext(stream)).processing_status
+                    assert start and (start.doc_index, start.status) == (i, "processing")
+                first = (await anext(stream)).processing_status
+                assert first and (first.doc_index, first.status) == (0, "completed")
+                release.set()
+                second = (await anext(stream)).processing_status
+                assert second and (second.doc_index, second.status) == (1, "completed")
+                assert (await anext(stream)).chat_history
+
     async def test_text_only_passes_through(
         self, text_message: ChatMessage, convert_service: MagicMock
     ) -> None:
