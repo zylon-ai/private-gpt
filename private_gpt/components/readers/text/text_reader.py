@@ -16,6 +16,9 @@ from private_gpt.components.ingest.transformations.create_llama_index_relationsh
 from private_gpt.components.ingest.transformations.flatten_tree_nodes_transform import (
     FlattenTreeNodesTransform,
 )
+from private_gpt.components.ingest.transformations.include_table_token_counts_transform import (
+    IncludeTableTokenCountsTransform,
+)
 from private_gpt.components.ingest.transformations.include_token_count_to_nodes_transform import (
     IncludeTokenCountIntoNodesTransform,
 )
@@ -192,5 +195,7 @@ class TextReader(IngestionReader):
         yield CreateLlamaIndexRelationshipsTransform.from_defaults()
         # Include token length as metadata
         yield IncludeTokenCountIntoNodesTransform.from_defaults()
+        # And each table's passage pieces, with the same tokenizer (BUG-36)
+        yield IncludeTableTokenCountsTransform.from_defaults()
         # Be sure that references are right
         yield RefreshTreeNodeTransform.from_defaults()

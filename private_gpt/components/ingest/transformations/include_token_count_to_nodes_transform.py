@@ -43,32 +43,40 @@ class IncludeTokenCountIntoNodesTransform(TransformComponent):
         )
 
     @staticmethod
-    def _set_count(node: BaseNode, count: int) -> None:
-        node.metadata[MetadataNode.TOKEN_COUNT.value] = count
-        node.excluded_llm_metadata_keys.append(MetadataNode.TOKEN_COUNT.value)
-        node.excluded_embed_metadata_keys.append(MetadataNode.TOKEN_COUNT.value)
+    def _set_count(node: BaseNode, key: str, count: int) -> None:
+        node.metadata[key] = count
+        node.excluded_llm_metadata_keys.append(key)
+        node.excluded_embed_metadata_keys.append(key)
 
     @classmethod
-    def _group_by_content(cls, nodes: Sequence[BaseNode]) -> dict[str, list[BaseNode]]:
-        """Nodes per content; empty ones are skipped to avoid a zero count.
+    def _group_by_content(
+        cls, nodes: Sequence[BaseNode]
+    ) -> dict[str, list[tuple[BaseNode, str]]]:
+        """The texts to count, each with the nodes and keys its count goes to.
 
-        Identical texts (repeated headers, table rows) are tokenized once.
+        A node's content goes to its `token_count`; empty ones are skipped to
+        avoid a zero count. Identical texts (repeated headers, table rows) are
+        tokenized once.
         """
-        groups: dict[str, list[BaseNode]] = {}
+        groups: dict[str, list[tuple[BaseNode, str]]] = {}
         for node in nodes:
             if content := cls._content(node):
-                groups.setdefault(content, []).append(node)
+                groups.setdefault(content, []).append(
+                    (node, MetadataNode.TOKEN_COUNT.value)
+                )
         return groups
 
     def _apply(
-        self, groups: dict[str, list[BaseNode]], token_ids: list[list[int]]
+        self, groups: dict[str, list[tuple[BaseNode, str]]], token_ids: list[list[int]]
     ) -> None:
         for group, ids in zip(groups.values(), token_ids, strict=True):
-            for node in group:
-                self._set_count(node, len(ids))
+            for node, key in group:
+                self._set_count(node, key, len(ids))
 
     def __call__(self, nodes: Sequence[BaseNode], **kwargs: Any) -> Sequence[BaseNode]:
         groups = self._group_by_content(nodes)
+        if not groups:
+            return nodes
         if self.batch_tokenizer is not None:
             self._apply(groups, self.batch_tokenizer.encode_batch(list(groups)))
         elif self.tokenizer is not None:
@@ -81,6 +89,8 @@ class IncludeTokenCountIntoNodesTransform(TransformComponent):
         if not isinstance(self.batch_tokenizer, AsyncTokenizerBase):
             return self.__call__(nodes, **kwargs)
         groups = self._group_by_content(nodes)
+        if not groups:
+            return nodes
         self._apply(groups, await self.batch_tokenizer.aencode_batch(list(groups)))
         return nodes
 

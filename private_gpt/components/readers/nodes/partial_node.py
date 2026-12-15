@@ -13,6 +13,13 @@ class PartialNode(TreeNode):
         description="Hash of the original node, if available.",
         alias="hash",
     )
+    table_description: str | None = Field(
+        default=None,
+        description=(
+            "A table placeholder's description block, which a passage prints "
+            "above its rows (BUG-36); set by retrieval's assembly, never stored."
+        ),
+    )
 
     def get_content_internal(
         self, metadata_mode: TreeMetadataMode = TreeMetadataMode.ALL
@@ -22,7 +29,7 @@ class PartialNode(TreeNode):
             and metadata_mode != TreeMetadataMode.RAG
         ):
             if self.children:
-                return "".join(
+                return (self.table_description or "") + "".join(
                     child.get_content(metadata_mode) for child in self.children
                 )
         return ""
@@ -50,11 +57,16 @@ class PartialNode(TreeNode):
         include_children: bool = True,
         **kwargs: Any,
     ) -> dict[str, Any]:
-        return super().model_dump(
+        dumped = super().model_dump(
             include_parent=include_parent,
             include_children=include_children,
             **kwargs,
         )
+        # Only assembly's table placeholders have one: stored partials (a
+        # root's skeleton) keep their shape.
+        if dumped.get("table_description") is None:
+            dumped.pop("table_description", None)
+        return dumped
 
     @classmethod
     def from_dict(cls, data: builtins.dict[str, Any], **kwargs: Any) -> Self:

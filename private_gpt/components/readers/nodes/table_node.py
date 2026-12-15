@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field
 
+from private_gpt.components.ingest.metadata_helper import MetadataNode
 from private_gpt.components.ingest.processors.df_preprocessor import (
     VALID_DATETIME_FORMATS,
 )
@@ -103,6 +104,21 @@ DEFAULT_TABLE_REPRESENTATION = {
     # Representation that we store in the embedding vector
     TreeMetadataMode.EMBED: TableRepresentation.MARKDOWN,
 }
+
+
+# The blank line after a table's last printed row: a row printed last in a
+# table, after another, ends with it (`TableRowNode`'s footer separator).
+TABLE_FOOTER = "\n"
+
+# The metadata keys of a table's passage pieces' counts (BUG-36), which a
+# root's skeleton keeps beside each node's `token_count`.
+TABLE_TOKEN_COUNT_KEYS = (
+    MetadataNode.TABLE_DESCRIPTION_TOKEN_COUNT.value,
+    MetadataNode.TABLE_HEADER_TOKEN_COUNT.value,
+    MetadataNode.TABLE_FOOTER_TOKEN_COUNT.value,
+    MetadataNode.TABLE_FIRST_ROW_TOKEN_COUNT.value,
+    MetadataNode.TABLE_LAST_ROW_TOKEN_COUNT.value,
+)
 
 
 class TableRowNode(TreeNode):
@@ -209,6 +225,10 @@ class TableRowNode(TreeNode):
         # Store content
         self.header = value.header
         self.content = value.content
+
+    def cells_text(self) -> str:
+        """The row's own line, as a table prints it below its header."""
+        return self.get_content(TreeMetadataMode.NONE)
 
     def is_first_row(self) -> bool:
         if not self.parent:
@@ -367,6 +387,48 @@ class TableNode(TreeNode, arbitrary_types_allowed=True):
         # Store content
         self.df = value.dataframe
         self.description = value.summary
+
+    def description_text(self) -> str | None:
+        """The description block a passage prints above the table's rows.
+
+        What the table's own view prints before its table (BUG-36).
+        """
+        if not self.description:
+            return None
+        return f"Table description: \n{self.description}\nContent: \n"
+
+    def counted_pieces(self) -> dict[str, str]:
+        """A passage's pieces of this table no row's count holds by itself.
+
+        By the metadata key that holds each one's count (BUG-36). The first
+        row's view holds the header before its line, the last row's its line
+        and the footer: a passage prints the header before whichever row
+        comes first in it, and the footer after the last when it prints two
+        rows or more. Each is counted on its own, so a passage's charge is
+        exact whatever the tokenizer does across lines.
+        Empty for a table without rows.
+        """
+        rows = [row for row in self.children if isinstance(row, TableRowNode)]
+        if not rows:
+            return {}
+        first_view = rows[0].get_content(TreeMetadataMode.RAG)
+        first_cells = rows[0].cells_text()
+        if not first_view.endswith(first_cells):
+            raise ValueError(
+                f"Table {self.id_}: its first row's view doesn't end with its line"
+            )
+        pieces = {
+            MetadataNode.TABLE_HEADER_TOKEN_COUNT.value: first_view[
+                : len(first_view) - len(first_cells)
+            ],
+            MetadataNode.TABLE_FOOTER_TOKEN_COUNT.value: TABLE_FOOTER,
+            MetadataNode.TABLE_FIRST_ROW_TOKEN_COUNT.value: first_cells,
+            MetadataNode.TABLE_LAST_ROW_TOKEN_COUNT.value: rows[-1].cells_text(),
+        }
+        description = self.description_text()
+        if description is not None:
+            pieces[MetadataNode.TABLE_DESCRIPTION_TOKEN_COUNT.value] = description
+        return pieces
 
     def is_row_compatible(self, row: TableRowNode) -> bool:
         return all(

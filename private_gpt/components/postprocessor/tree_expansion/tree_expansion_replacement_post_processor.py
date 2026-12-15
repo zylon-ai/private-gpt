@@ -17,6 +17,9 @@ from private_gpt.components.llm.llm_helper import TokenizerFn
 from private_gpt.components.node_store.node_store_component import NodeStoreComponent
 from private_gpt.components.postprocessor.tree_expansion.document_expander import (
     DocumentTreeExpander,
+    TableCosts,
+    charge_of,
+    described_tables,
 )
 from private_gpt.components.postprocessor.tree_expansion.split_subtrees import (
     SplitSubtreeAlg,
@@ -71,6 +74,11 @@ class EvaluationResult(BaseModel):
 
     score: float
     node_selection: NodeSelection
+
+
+def _charge(nodes_by_id: dict[str, TreeNode], ids: set[str]) -> int:
+    """What growth charges for the nodes of a root with these ids."""
+    return charge_of(nodes_by_id[id_] for id_ in ids if id_ in nodes_by_id)
 
 
 class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
@@ -525,11 +533,14 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
                     intersection_percentage = len(intersection) / len(current.node_ids)
 
                     if intersection_percentage > self.overlap_threshold:
-                        # Both expansions charged the shared nodes: charge them once
-                        shared_token_count = sum(
-                            node.token_count
-                            for node in root_node.flatten()
-                            if node.id_ in intersection
+                        # Both expansions charged the shared nodes: charge them
+                        # once, and a table's description and header once,
+                        # whether or not its rows are shared (BUG-36).
+                        nodes_by_id = {node.id_: node for node in root_node.flatten()}
+                        shared_token_count = (
+                            _charge(nodes_by_id, current.node_ids)
+                            + _charge(nodes_by_id, other.node_ids)
+                            - _charge(nodes_by_id, current.node_ids | other.node_ids)
                         )
                         current.node_ids.update(other.node_ids)
                         current.token_count = (
@@ -587,6 +598,24 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
             id_ for subtree in active_subtrees for id_ in subtree.node_ids
         }
 
+        # Filter out hit nodes/root nodes with empty subtrees. A subtree's
+        # tables whose description prints with their rows are read with it
+        # (BUG-36).
+        filtered_items = []
+        for i, (hit_node, root_node) in enumerate(
+            zip(node_selection.hit_nodes, node_selection.root_nodes, strict=False)
+        ):
+            if (
+                root_node is not None
+                and i < len(node_selection.subtrees)
+                and node_selection.subtrees[i].node_ids
+            ):
+                node_ids = node_selection.subtrees[i].node_ids
+                picked = (node for node in root_node.flatten() if node.id_ in node_ids)
+                tables = described_tables(picked)
+                all_nodes_to_load.update(tables)
+                filtered_items.append((hit_node, root_node, node_ids | tables))
+
         logger.debug(f"Loading {len(all_nodes_to_load)} expanded nodes")
 
         # Load all nodes
@@ -598,20 +627,6 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
                 limit=len(all_nodes_to_load),
             )
         }
-
-        # Filter out hit nodes/root nodes with empty subtrees
-        filtered_items = []
-        for i, (hit_node, root_node) in enumerate(
-            zip(node_selection.hit_nodes, node_selection.root_nodes, strict=False)
-        ):
-            if (
-                root_node is not None
-                and i < len(node_selection.subtrees)
-                and node_selection.subtrees[i].node_ids
-            ):
-                filtered_items.append(
-                    (hit_node, root_node, node_selection.subtrees[i].node_ids)
-                )
 
         return ProcessedNodes(filtered_items=filtered_items, loaded_nodes=loaded_nodes)
 
@@ -739,8 +754,23 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
         # and charged; a passage prints only the header and the picked rows
         # (BUG-33). So the table is left to its skeleton placeholder, which
         # prints its loaded rows, the first of them with the header.
-        nodes = [node for node in nodes_to_load if not node.isinstance(TableNode)]
-        return TreeNode.rebuild_tree(nodes, root_node=root_node)
+        tables = {
+            node.id_: node for node in nodes_to_load if node.isinstance(TableNode)
+        }
+        nodes = [node for node in nodes_to_load if node.id_ not in tables]
+        trees = TreeNode.rebuild_tree(nodes, root_node=root_node)
+        # A table counted with its description prints it above its rows, as
+        # growth charged it (BUG-36); one counted before prints none.
+        for tree in trees:
+            for node in tree.flatten() if tree else []:
+                table = tables.get(node.id_)
+                if (
+                    isinstance(node, PartialNode)
+                    and isinstance(table, TableNode)
+                    and TableCosts.described(table)
+                ):
+                    node.table_description = table.description_text()
+        return trees
 
     def _prune_content(self, nodes: list[TreeNode]) -> list[TreeNode]:
         result = [node.prune() for node in nodes]

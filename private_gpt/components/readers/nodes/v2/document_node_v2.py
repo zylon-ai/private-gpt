@@ -4,6 +4,7 @@ from typing import Any
 
 from private_gpt.components.readers.nodes import DocumentRootNode, TreeNode
 from private_gpt.components.readers.nodes.partial_node import PartialNode
+from private_gpt.components.readers.nodes.table_node import TABLE_TOKEN_COUNT_KEYS
 
 
 class DocumentRootNodeV2(DocumentRootNode):
@@ -35,6 +36,14 @@ class DocumentRootNodeV2(DocumentRootNode):
                 "children_ids": [child.id_ for child in node.children],
                 "metadata": {
                     "token_count": node.token_count,
+                    # A table's passage pieces, counted at ingestion, which
+                    # expansion charges from the skeleton (BUG-36); a table
+                    # counted before has none.
+                    **{
+                        key: node.metadata[key]
+                        for key in TABLE_TOKEN_COUNT_KEYS
+                        if key in node.metadata
+                    },
                 },
             }
 

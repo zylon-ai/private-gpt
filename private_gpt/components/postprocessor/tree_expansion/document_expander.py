@@ -1,7 +1,10 @@
 import logging
+from collections.abc import Iterable
+from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Any, Protocol
 
+from private_gpt.components.ingest.metadata_helper import MetadataNode
 from private_gpt.components.readers.nodes.section_node import SectionNode
 from private_gpt.components.readers.nodes.table_node import TableNode, TableRowNode
 from private_gpt.components.readers.nodes.tree_node import TreeNode
@@ -32,6 +35,142 @@ class ExpansionDirection(Enum):
 
 class ExpansionDirectionProtocol(Protocol):
     def __call__(self, current_node: TreeNode, **kwargs: Any) -> ExpansionResult: ...
+
+
+@dataclass(frozen=True)
+class TableCosts:
+    """What a passage of a table's rows is charged (BUG-33, BUG-36).
+
+    A table is stored as a table node, which counts nothing of its own, and
+    a node per row, counted as it prints in the whole table: the first row's
+    count holds the header before its line, the last row's its line and the
+    blank line after it. A passage of some rows prints the table's
+    description block and header before whichever row comes first in it,
+    each row's line, and the blank line after its last row when it prints
+    two rows or more (`TableRowNode.get_content_internal`).
+
+    A table counted at ingestion since BUG-36 stores each of those pieces'
+    counts (`TableNode.counted_pieces`): its passage is charged exactly what
+    it prints, each piece counted on its own. One counted before keeps
+    BUG-33's charge: the first row's whole count as the header, the
+    description not printed.
+    """
+
+    # Charged with the first row picked: the description block and header.
+    opening: int
+    # Charged with the second row picked: the blank line after the last.
+    second_row: int
+    # The first row's own cost, its line.
+    first_row: int
+    # The last row's own cost, its line; None: its stored count.
+    last_row: int | None
+
+    @staticmethod
+    def counted(table: TreeNode) -> bool:
+        """Whether ingestion counted the table's pieces (BUG-36)."""
+        return all(
+            key in table.metadata
+            for key in (
+                MetadataNode.TABLE_HEADER_TOKEN_COUNT.value,
+                MetadataNode.TABLE_FOOTER_TOKEN_COUNT.value,
+                MetadataNode.TABLE_FIRST_ROW_TOKEN_COUNT.value,
+                MetadataNode.TABLE_LAST_ROW_TOKEN_COUNT.value,
+            )
+        )
+
+    @staticmethod
+    def described(table: TreeNode) -> bool:
+        """Whether a passage of the table's rows prints its description."""
+        return (
+            TableCosts.counted(table)
+            and MetadataNode.TABLE_DESCRIPTION_TOKEN_COUNT.value in table.metadata
+        )
+
+    @classmethod
+    def of(cls, table: TreeNode) -> "TableCosts":
+        counts = table.metadata
+        if cls.counted(table):
+            return cls(
+                opening=counts.get(MetadataNode.TABLE_DESCRIPTION_TOKEN_COUNT.value, 0)
+                + counts[MetadataNode.TABLE_HEADER_TOKEN_COUNT.value],
+                second_row=counts[MetadataNode.TABLE_FOOTER_TOKEN_COUNT.value],
+                first_row=counts[MetadataNode.TABLE_FIRST_ROW_TOKEN_COUNT.value],
+                last_row=counts[MetadataNode.TABLE_LAST_ROW_TOKEN_COUNT.value],
+            )
+        return cls(
+            opening=table.children[0].token_count,
+            second_row=0,
+            first_row=0,
+            last_row=None,
+        )
+
+    def row(self, table: TreeNode, row: TreeNode) -> int:
+        """A row's own cost: its line."""
+        if row.id_ == table.children[0].id_:
+            return self.first_row
+        if self.last_row is not None and row.id_ == table.children[-1].id_:
+            return self.last_row
+        return row.token_count
+
+    def added(self, table: TreeNode, row: TreeNode, picked: int) -> int:
+        """What picking `row` charges when `picked` rows of the table are."""
+        cost = self.row(table, row)
+        if picked == 0:
+            cost += self.opening
+        elif picked == 1:
+            cost += self.second_row
+        return cost
+
+
+def table_of(node: TreeNode) -> TreeNode | None:
+    """The table a row belongs to, None for other nodes."""
+    table = node.parent
+    if (
+        not node.isinstance(TableRowNode)
+        or table is None
+        or not table.isinstance(TableNode)
+        or not table.children
+        or not table.children[0].isinstance(TableRowNode)
+    ):
+        return None
+    return table
+
+
+def charge_of(nodes: Iterable[TreeNode]) -> int:
+    """What a growth picking these nodes charges.
+
+    Their own counts, but a table's rows as `TableCosts` says: each row its
+    line, the table's opening once and its blank line once when two rows or
+    more are picked (BUG-36). Merging growths charges their union this, so a
+    table's description and header are charged once.
+    """
+    total = 0
+    # By table id: its costs and how many of its rows are picked so far.
+    picked: dict[str, tuple[TableCosts, int]] = {}
+    for node in nodes:
+        table = table_of(node)
+        if table is None:
+            total += node.token_count
+            continue
+        costs, count = picked.get(table.id_, (TableCosts.of(table), 0))
+        total += costs.added(table, node, count)
+        picked[table.id_] = (costs, count + 1)
+    return total
+
+
+def described_tables(nodes: Iterable[TreeNode]) -> set[str]:
+    """The tables of these picked nodes whose passage prints a description.
+
+    A table counted at ingestion with its description (BUG-36) prints it
+    above whichever of its rows a passage prints, and growth charged it with
+    the first row picked: the table node is read with the picked nodes for
+    its description, even when growth didn't pick it.
+    """
+    return {
+        table.id_
+        for node in nodes
+        if (table := table_of(node)) is not None and TableCosts.described(table)
+    }
 
 
 class DocumentTreeExpander:
@@ -84,7 +223,9 @@ class DocumentTreeExpander:
         }
         self.result_nodes_ids = set()
         self._token_counts = {}
-        self._charged_header_rows: set[str] = set()
+        # By table id: how many of its rows are picked, and its costs.
+        self._picked_rows: dict[str, int] = {}
+        self._table_costs: dict[str, TableCosts] = {}
 
     def fill_window(self) -> tuple[set[str], int]:
         """Main method to expand the document tree within token constraints.
@@ -147,45 +288,20 @@ class DocumentTreeExpander:
         self._token_counts[key] = count
         return count
 
-    def _get_header_row(self, node: TreeNode) -> TreeNode | None:
-        """The first row of the table a row belongs to, None for other nodes.
-
-        A table is stored as a table node, which costs nothing of its own,
-        and a node per row. The first row's stored count holds the table's
-        header (it is counted as it prints in the table), and a passage
-        prints that header before whichever row of the table comes first in
-        it (BUG-33).
-        """
-        table = node.parent
-        if (
-            not node.isinstance(TableRowNode)
-            or table is None
-            or not table.isinstance(TableNode)
-            or not table.children
-        ):
-            return None
-        first = table.children[0]
-        return first if first.isinstance(TableRowNode) else None
-
     def _get_visit_token_count(self, node: TreeNode) -> int:
         """The tokens visiting a node charges.
 
-        Its own count, but a table's header is charged with the first row
-        picked of it (BUG-33), as its first row's whole count, which holds
-        it: a passage of the table's rows then prints no more than its
-        charge, whichever row comes first (over by the first row's own
-        cells when that row isn't picked), and picking the first row later
-        charges nothing more.
+        Its own count, but a table's row as `TableCosts` says: its line, with
+        the table's opening when it is the first row picked of it and its
+        blank line when the second (BUG-33, BUG-36).
         """
-        own = self._get_token_count(node, include_subtree=False)
-        header_row = self._get_header_row(node)
-        if header_row is None:
-            return own
-        if header_row.id_ in self._charged_header_rows:
-            return 0 if header_row is node else own
-        if header_row is node:
-            return own
-        return own + self._get_token_count(header_row, include_subtree=False)
+        table = table_of(node)
+        if table is None:
+            return self._get_token_count(node, include_subtree=False)
+        costs = self._table_costs.get(table.id_)
+        if costs is None:
+            costs = self._table_costs[table.id_] = TableCosts.of(table)
+        return costs.added(table, node, self._picked_rows.get(table.id_, 0))
 
     def _is_already_processed(
         self, node: TreeNode, direction: ExpansionDirection | None
@@ -298,9 +414,9 @@ class DocumentTreeExpander:
 
         # Update remaining tokens before expansion
         self._remaining_tokens -= potential_tokens
-        header_row = self._get_header_row(current_node)
-        if header_row is not None:
-            self._charged_header_rows.add(header_row.id_)
+        table = table_of(current_node)
+        if table is not None:
+            self._picked_rows[table.id_] = self._picked_rows.get(table.id_, 0) + 1
 
         # First, try to expand downwards (depth-first)
         if include_downwards:

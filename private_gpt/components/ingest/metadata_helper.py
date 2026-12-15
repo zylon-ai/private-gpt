@@ -60,6 +60,17 @@ class MetadataNode(enum.StrEnum):
     """
 
     TOKEN_COUNT = "token_count"
+    # A table node's passage pieces, each counted on its own at ingestion by
+    # the tokenizer that counts `token_count`, so that a passage of some of
+    # its rows is charged exactly what it prints (BUG-36): its description
+    # block, its header, the blank line after its last row printed, and its
+    # first and last rows' own cells (their `token_count` holds the header,
+    # respectively the blank line).
+    TABLE_DESCRIPTION_TOKEN_COUNT = "description_token_count"
+    TABLE_HEADER_TOKEN_COUNT = "header_token_count"
+    TABLE_FOOTER_TOKEN_COUNT = "footer_token_count"
+    TABLE_FIRST_ROW_TOKEN_COUNT = "first_row_token_count"
+    TABLE_LAST_ROW_TOKEN_COUNT = "last_row_token_count"
     SCORE = "score"
     CORRELATION_ID = "correlation_id"
 
