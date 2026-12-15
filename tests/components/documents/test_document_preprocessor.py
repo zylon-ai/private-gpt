@@ -1,12 +1,18 @@
+import asyncio
 import base64
+from contextlib import aclosing
 from unittest.mock import MagicMock, patch
 
 import pytest
 from llama_index.core.base.llms.types import TextBlock
 from llama_index.core.llms import ChatMessage, MessageRole
 
+from private_gpt.components.chat.processors.chat_history.documents import (
+    document_preprocessor,
+)
 from private_gpt.components.chat.processors.chat_history.documents.document_preprocessor import (
     DocumentProcessingResponse,
+    preprocess_document_history,
     preprocess_document_message,
 )
 from private_gpt.events.models import DocumentBlock
@@ -330,6 +336,87 @@ class TestDocumentProcessingStatus:
         statuses = [r.processing_status for r in responses if r.processing_status]
         failed = next(s for s in statuses if s.status == "failed")
         assert failed.error_detail is not None
+
+
+def _numbered_documents(count: int) -> ChatMessage:
+    return _msg(
+        *[
+            DocumentBlock(
+                title=str(i),
+                source=DocumentBlock.PlainTextSource(
+                    type="text", data=str(i), media_type="text/plain"
+                ),
+            )
+            for i in range(count)
+        ]
+    )
+
+
+class TestDocumentProgress:
+    async def test_first_result_before_second_finishes(
+        self, convert_service: MagicMock
+    ) -> None:
+        blocked = asyncio.Event()
+        drained = asyncio.Event()
+
+        async def convert(doc, *_args):
+            if doc.title == "0":
+                await blocked.wait()
+                return TextBlock(text="first")
+            blocked.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                drained.set()
+
+        with patch.object(document_preprocessor, "_process_document", convert):
+            stream = preprocess_document_history(
+                [_numbered_documents(2)], convert_service, max_concurrency=2
+            )
+            async with aclosing(stream):
+                for i in range(2):
+                    status = (await anext(stream)).processing_status
+                    assert status and status.doc_index == i
+                    assert status.status == "processing"
+                response = await asyncio.wait_for(anext(stream), timeout=2)
+                status = response.processing_status
+                assert status and (status.doc_index, status.status) == (0, "completed")
+                assert not drained.is_set()
+            assert drained.is_set()
+
+    @pytest.mark.parametrize("cap", [1, 2])
+    async def test_cancel_full_pool_never_starts_queued_documents(
+        self, convert_service: MagicMock, cap: int
+    ) -> None:
+        full = asyncio.Event()
+        submitted = []
+        stopped = []
+
+        async def convert(doc, *_args):
+            submitted.append(doc.title)
+            if len(submitted) == cap:
+                full.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.append(doc.title)
+
+        with patch.object(document_preprocessor, "_process_document", convert):
+            stream = preprocess_document_history(
+                [_numbered_documents(4)], convert_service, max_concurrency=cap
+            )
+            async with aclosing(stream):
+                for _ in range(4):
+                    await anext(stream)
+                pending = asyncio.create_task(anext(stream))
+                try:
+                    await asyncio.wait_for(full.wait(), timeout=2)
+                finally:
+                    pending.cancel()
+                    with pytest.raises(asyncio.CancelledError):
+                        await pending
+            assert submitted == [str(i) for i in range(cap)]
+            assert sorted(stopped) == submitted
 
 
 class TestMultipleDocuments:
