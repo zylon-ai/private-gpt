@@ -1,11 +1,14 @@
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import aiohttp
 import pytest
 
 from private_gpt.components.web.web_search.providers.brave import (
     BraveSearchProvider,
     QuotaConsumed,
+    RateLimitExceeded,
+    ServerError,
 )
 from private_gpt.settings.settings import Settings
 
@@ -198,3 +201,114 @@ class TestBraveProviderErrorHandling:
                 spellcheck=True,
                 language=None,
             )
+
+
+def _fake_session(status: int, body: Any) -> MagicMock:
+    """A session whose every GET answers ``status`` with ``body``.
+
+    ``body`` is the parsed JSON, or an exception that ``response.json()`` raises
+    (a non-JSON body) or that ``session.get()`` raises (a transport error).
+    """
+    response = MagicMock()
+    response.status = status
+    response.headers = {}
+    if isinstance(body, aiohttp.ContentTypeError):
+        response.json = AsyncMock(side_effect=body)
+    else:
+        response.json = AsyncMock(return_value=body)
+
+    context = MagicMock()
+    context.__aenter__ = AsyncMock(return_value=response)
+    context.__aexit__ = AsyncMock(return_value=None)
+
+    session = MagicMock()
+    if isinstance(body, Exception) and not isinstance(body, aiohttp.ContentTypeError):
+        session.get.side_effect = body
+    else:
+        session.get.return_value = context
+    return session
+
+
+def _non_json_body() -> aiohttp.ContentTypeError:
+    return aiohttp.ContentTypeError(MagicMock(), (), message="text/html")
+
+
+_ERROR_BODY = {"error": {"code": "SOME_CODE", "detail": "Some detail"}}
+
+
+class TestBraveProviderRetry:
+    """Only errors that can pass by waiting are retried (3 attempts in total)."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("status", "body", "raised"),
+        [
+            pytest.param(429, _ERROR_BODY, RateLimitExceeded, id="429 rate limited"),
+            pytest.param(500, _ERROR_BODY, ServerError, id="500 server error"),
+            pytest.param(503, _ERROR_BODY, ServerError, id="503 unavailable"),
+            pytest.param(502, _non_json_body(), ServerError, id="502 non-JSON body"),
+            pytest.param(
+                200,
+                aiohttp.ServerDisconnectedError(),
+                aiohttp.ServerDisconnectedError,
+                id="server disconnected",
+            ),
+            pytest.param(
+                200,
+                aiohttp.ClientConnectionError("refused"),
+                aiohttp.ClientConnectionError,
+                id="connection error",
+            ),
+            pytest.param(200, TimeoutError(), TimeoutError, id="timeout"),
+        ],
+    )
+    async def test_transient_errors_are_retried(
+        self, mock_settings_factory, status, body, raised
+    ):
+        provider = BraveSearchProvider(mock_settings_factory(provider="brave"))
+        session = _fake_session(status, body)
+
+        with (
+            patch.object(provider, "_ensure_session", return_value=session),
+            patch.object(provider, "_wait_for_rate_limit", AsyncMock()),
+            patch("retry_async.api.asyncio.sleep", AsyncMock()),
+            pytest.raises(raised),
+        ):
+            await provider.make_query("python asyncio")
+
+        assert session.get.call_count == 3
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("status", "body", "headers", "raised"),
+        [
+            pytest.param(400, _ERROR_BODY, {}, ValueError, id="400 invalid token"),
+            pytest.param(401, _ERROR_BODY, {}, Exception, id="401 unauthorized"),
+            pytest.param(404, _ERROR_BODY, {}, Exception, id="404 not found"),
+            pytest.param(422, _ERROR_BODY, {}, Exception, id="422 invalid request"),
+            pytest.param(400, _non_json_body(), {}, ValueError, id="400 non-JSON body"),
+            pytest.param(
+                200,
+                {"web": {"results": []}},
+                {"x-ratelimit-remaining": "0"},
+                QuotaConsumed,
+                id="quota consumed",
+            ),
+        ],
+    )
+    async def test_permanent_errors_are_not_retried(
+        self, mock_settings_factory, status, body, headers, raised
+    ):
+        provider = BraveSearchProvider(mock_settings_factory(provider="brave"))
+        session = _fake_session(status, body)
+        session.get.return_value.__aenter__.return_value.headers = headers
+
+        with (
+            patch.object(provider, "_ensure_session", return_value=session),
+            patch.object(provider, "_wait_for_rate_limit", AsyncMock()),
+            patch("retry_async.api.asyncio.sleep", AsyncMock()),
+            pytest.raises(raised),
+        ):
+            await provider.make_query("python asyncio")
+
+        assert session.get.call_count == 1

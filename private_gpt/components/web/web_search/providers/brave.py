@@ -27,6 +27,12 @@ class RateLimitExceeded(Exception):
     pass
 
 
+class ServerError(Exception):
+    """Raised on an HTTP 5xx from Brave Search API."""
+
+    pass
+
+
 class QuotaConsumed(Exception):
     """Raised when Brave Search API quota is consumed/exceeded."""
 
@@ -130,13 +136,29 @@ class BraveSearchProvider(BaseWebSearchProvider):
             headers=self._build_request_headers(),
             timeout=aiohttp.ClientTimeout(total=self._settings.brave.timeout),
         ) as response:
-            response_data = await response.json()
+            try:
+                response_data = await response.json()
+            except (aiohttp.ContentTypeError, ValueError):
+                if response.status < 400:
+                    raise
+                # An error page that is not JSON (e.g. a proxy's HTML 502):
+                # classify it by status alone, so a 5xx is still retried.
+                response_data = {}
 
             await asyncio.to_thread(self._check_response, response, response_data)
             return response_data
 
     @retry(
-        exceptions=(RateLimitExceeded, Exception),
+        # Only what can pass by waiting: a 429, a 5xx, a transport error or a
+        # timeout. A 4xx (invalid key, bad request) or a consumed quota fails
+        # the same way on every attempt, so it is raised at once.
+        exceptions=(
+            RateLimitExceeded,
+            ServerError,
+            aiohttp.ClientConnectionError,
+            aiohttp.ClientPayloadError,
+            asyncio.TimeoutError,
+        ),
         is_async=True,
         delay=_DELAY,
         backoff=_BACKOFF,
@@ -265,7 +287,7 @@ class BraveSearchProvider(BaseWebSearchProvider):
         elif status_code == 400:
             raise ValueError(f"Brave Search API invalid token ({error_message})")
         elif status_code >= 500:
-            raise Exception(f"Brave Search API server error: {error_message}")
+            raise ServerError(f"Brave Search API server error: {error_message}")
         else:
             raise Exception(f"Brave Search API error ({status_code}): {error_message}")
 
