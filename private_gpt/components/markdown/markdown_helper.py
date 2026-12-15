@@ -47,8 +47,10 @@ class MarkdownHelper:
 
             # 3. Remove italic (*text* or _text_)
             if "*" in processed:
+                # A `*` before a space (a `* ` list marker) opens nothing,
+                # one after a space closes nothing
                 processed = re.sub(
-                    r"(?<!\*)\*(?!\*)(.*?)(?<!\*)\*(?!\*)", r"\1", processed
+                    r"(?<!\*)\*(?![*\s])(.*?)(?<![*\s])\*(?!\*)", r"\1", processed
                 )
             if "_" in processed:
                 processed = re.sub(r"(?<!\w)_(?!_)(.*?)(?<!_)_(?!\w)", r"\1", processed)
