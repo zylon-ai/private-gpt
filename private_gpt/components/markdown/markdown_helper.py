@@ -6,6 +6,8 @@ from llama_index.core.utils import iter_batch
 
 # Opening or closing line of a fenced code block (``` or ~~~).
 _CODE_FENCE_PATTERN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+# Thematic break: three or more of one of `-`, `*`, `_`, maybe spaced.
+_THEMATIC_BREAK_PATTERN = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 # Inline code span: a run of backticks closed by a run of the same length.
 _CODE_SPAN_PATTERN = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)")
 
@@ -196,6 +198,10 @@ class MarkdownHelper:
             # join the next line
             text = line.splitlines()[0]
             ending = line[len(text) :]
+            # Not doubled list markers nor emphasis
+            if _THEMATIC_BREAK_PATTERN.match(text):
+                processed.append(line)
+                continue
             processed.append(MarkdownHelper._safe_sanity_data(text) + ending)
 
         return index, processed
