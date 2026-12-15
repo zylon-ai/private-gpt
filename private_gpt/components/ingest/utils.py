@@ -1,4 +1,6 @@
+import shutil
 import subprocess
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -448,10 +450,16 @@ def convert_file_with_libreoffice(
     file_info: FileInfo, target_extension: str, raise_in_exception: bool = False
 ) -> Path:
     output_path = file_info.file_data.with_suffix(target_extension)
+    # soffice processes running at the same time with the same user profile do
+    # not each convert their file: some exit 0 without writing any output, so
+    # with several uploads converted at once, some of them were lost. Each
+    # conversion gets a profile of its own, removed when it ends.
+    profile = Path(tempfile.mkdtemp(prefix="private-gpt-libreoffice-"))
     try:
         subprocess.run(
             [
                 "soffice",
+                f"-env:UserInstallation={profile.as_uri()}",
                 "--headless",
                 "--convert-to",
                 target_extension.lstrip("."),
@@ -470,6 +478,15 @@ def convert_file_with_libreoffice(
             raise RuntimeError(
                 f"Failed to convert {file_info.file_data} to {target_extension}: {e}"
             ) from e
+        return file_info.file_data  # Return the original file on failure
+    finally:
+        shutil.rmtree(profile, ignore_errors=True)
+    if not output_path.is_file():
+        if raise_in_exception:
+            raise RuntimeError(
+                f"Failed to convert {file_info.file_data} to {target_extension}: "
+                "LibreOffice wrote no output"
+            )
         return file_info.file_data  # Return the original file on failure
     return output_path
 
