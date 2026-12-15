@@ -1,0 +1,124 @@
+---
+title: "Atlara"
+description: "Use Atlara, a local-first OpenAI-compatible API, for DeepSeek, GLM, Kimi and Qwen chat models and embeddings behind one key."
+---
+
+[Atlara](https://atlara.ai) is a local-first, OpenAI-compatible AI API. The Atlara desktop app runs open models on your own computer, and the same API at `https://api.atlara.ai/v1` serves them in the cloud: DeepSeek, GLM, Kimi, Qwen, Gemma and Llama models, plus embedding models. PrivateGPT uses it through the existing OpenAI-compatible integration.
+
+## Capabilities with PrivateGPT
+
+| Capability | Status |
+|---|---|
+| Model discovery (`/v1/models`) | ✅ ids only, no context length |
+| Tokenizer endpoint (`/tokenize`) | ❌ |
+| Embeddings | ✅ |
+| Tool / function calling | ✅ model-dependent |
+| Structured output (JSON schema) | ✅ model-dependent |
+| Streaming | ✅ |
+| Vision / image input | ✅ model-dependent |
+
+The same endpoint serves chat and embeddings, so no second server is needed. Tool calling, JSON-schema output and streaming were checked against the live API with `DeepSeek-V4.1-Flash` and `GLM-5.3`. Image input was checked with `DeepSeek-V4.1-Flash`; `GLM-5.3` does not take images.
+
+---
+
+## Setup
+
+<Steps>
+  <Step title="Get an API key">
+    1. Sign up at [cloud.atlara.ai](https://cloud.atlara.ai) and create an API key.
+    2. Set `ATLARA_API_KEY` in your environment or `.env` file. Keep the secret out of committed files.
+
+    ```bash
+    export ATLARA_API_KEY="your-atlara-api-key"
+    ```
+
+    Model ids, context windows and prices are listed in the public [model catalogue](https://api.atlara.ai/v1/model-catalogue), which needs no key. The API reference is in the [Atlara docs](https://cloud.atlara.ai/docs).
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=https://api.atlara.ai/v1 \
+          OPENAI_API_KEY="$ATLARA_API_KEY" \
+          PGPT_LLM_DEFAULT=DeepSeek-V4.1-Flash \
+          PGPT_EMBEDDING_DEFAULT=openai/text-embedding-3-small \
+          private-gpt serve
+        ```
+      </Tab>
+      <Tab title="Docker">
+        ```bash
+        docker run -p 8080:8080 \
+          -e OPENAI_API_BASE=https://api.atlara.ai/v1 \
+          -e OPENAI_API_KEY="$ATLARA_API_KEY" \
+          -e PGPT_LLM_DEFAULT=DeepSeek-V4.1-Flash \
+          -e PGPT_EMBEDDING_DEFAULT=openai/text-embedding-3-small \
+          zylonai/private-gpt:latest
+        ```
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=https://api.atlara.ai/v1 \
+          OPENAI_API_KEY="$ATLARA_API_KEY" \
+          PGPT_LLM_DEFAULT=DeepSeek-V4.1-Flash \
+          PGPT_EMBEDDING_DEFAULT=openai/text-embedding-3-small \
+          uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+
+    Follow the corresponding [installation guide](/installation/package) first, including PrivateGPT's other required services.
+  </Step>
+</Steps>
+
+---
+
+## Advanced profile example
+
+`/v1/models` returns model ids without a context length and there is no `/tokenize` endpoint, so set `context_window` explicitly. The values below are the context windows listed in the model catalogue.
+
+```yaml
+# settings-model.yaml
+llm:
+  default_model: DeepSeek-V4.1-Flash
+
+models:
+  - name: DeepSeek-V4.1-Flash
+    type: llm
+    mode: openai
+    context_window: 1000000
+    support_tools: true
+    support_reasoning: true
+
+  - name: GLM-5.3
+    type: llm
+    mode: openai
+    context_window: 1000000
+    support_tools: true
+    support_reasoning: true
+
+  - name: moonshotai/kimi-k3.1-pro
+    type: llm
+    mode: openai
+    context_window: 1048576
+    support_tools: true
+    support_reasoning: true
+```
+
+Run with the profile:
+
+```bash
+OPENAI_API_BASE=https://api.atlara.ai/v1 \
+  OPENAI_API_KEY="$ATLARA_API_KEY" \
+  PGPT_EMBEDDING_DEFAULT=openai/text-embedding-3-small \
+  PGPT_PROFILES=model \
+  uv run python -m private_gpt
+```
+
+---
+
+## Notes
+
+- **Model ids** are passed verbatim, such as `DeepSeek-V4.1-Flash` or `moonshotai/kimi-k3.1-pro`. `/v1/models` lists chat and embedding models together: set `PGPT_LLM_DEFAULT` to a chat model and `PGPT_EMBEDDING_DEFAULT` to an embedding model.
+- **Embeddings are hosted too.** Document excerpts are sent to the API when they are embedded and when PrivateGPT puts them into a chat prompt. To keep embeddings on your own machine, point `OPENAI_EMBEDDING_API_BASE` at a local server such as [Ollama](/providers/ollama).
+- `auto` as the model id lets Atlara pick a model for each request.
