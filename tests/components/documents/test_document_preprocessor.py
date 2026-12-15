@@ -1,10 +1,15 @@
+import asyncio
 import base64
+from contextlib import aclosing
 from unittest.mock import MagicMock, patch
 
 import pytest
 from llama_index.core.base.llms.types import TextBlock
 from llama_index.core.llms import ChatMessage, MessageRole
 
+from private_gpt.components.chat.processors.chat_history.documents import (
+    document_preprocessor,
+)
 from private_gpt.components.chat.processors.chat_history.documents.document_preprocessor import (
     DocumentProcessingResponse,
     preprocess_document_message,
@@ -420,3 +425,83 @@ class TestDocumentImages:
         assert "base64" not in text
         assert "intro" in text
         assert "outro" in text
+
+
+def _document_stream(cap: int):
+    docs = [
+        DocumentBlock(
+            title=str(i),
+            source=DocumentBlock.PlainTextSource(
+                type="text", data=str(i), media_type="text/plain"
+            ),
+        )
+        for i in range(4)
+    ]
+    return document_preprocessor.preprocess_document_history(
+        [_msg(*docs)], _mock_convert_service(), max_concurrency=cap
+    )
+
+
+@pytest.mark.parametrize("cap", [1, 2])
+async def test_first_result_before_batch_and_close(cap: int) -> None:
+    blocked = asyncio.Event()
+    release = asyncio.Event()
+
+    async def convert(doc, *_args):
+        if doc.title != "0":
+            blocked.set()
+            await release.wait()
+        return TextBlock(text=doc.title)
+
+    async with asyncio.timeout(5):
+        before = asyncio.all_tasks()
+        with patch.object(document_preprocessor, "_process_document", convert):
+            async with aclosing(_document_stream(cap)) as stream:
+                for i in range(4):
+                    status = (await anext(stream)).processing_status
+                    assert (status.doc_index, status.status) == (i, "processing")
+                first = (await anext(stream)).processing_status
+                assert (first.doc_index, first.status) == (0, "completed")
+                await blocked.wait()
+        assert not asyncio.all_tasks() - before
+
+
+@pytest.mark.parametrize("cap", [1, 2])
+@pytest.mark.parametrize("completion_race", [False, True])
+async def test_cancel_does_not_start_queued_documents(
+    cap: int, completion_race: bool
+) -> None:
+    full = asyncio.Event()
+    ready = asyncio.Event()
+    blocked = asyncio.Event()
+    submissions = []
+
+    async def convert(doc, *_args):
+        submissions.append(doc.title)
+        if len(submissions) == cap:
+            full.set()
+        if doc.title == "0":
+            await ready.wait()
+        else:
+            await blocked.wait()
+        return TextBlock(text=doc.title)
+
+    async with asyncio.timeout(5):
+        before = asyncio.all_tasks()
+        with patch.object(document_preprocessor, "_process_document", convert):
+            async with aclosing(_document_stream(cap)) as stream:
+                for _ in range(4):
+                    await anext(stream)
+                pending = asyncio.create_task(anext(stream))
+                try:
+                    await full.wait()
+                    if completion_race:
+                        ready.set()
+                    pending.cancel()
+                    await asyncio.wait({pending})
+                    assert pending.cancelled()
+                    assert submissions == [str(i) for i in range(cap)]
+                    assert not asyncio.all_tasks() - before
+                finally:
+                    pending.cancel()
+                    await asyncio.gather(pending, return_exceptions=True)
