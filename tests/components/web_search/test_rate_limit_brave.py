@@ -206,3 +206,30 @@ class TestRateLimiting:
 
         # 3 requests = 2 intervals = 2s minimum
         assert elapsed >= 2.0, f"Rate limiting failed: elapsed={elapsed:.2f}s"
+
+    @pytest.mark.asyncio
+    async def test_concurrent_requests_start_one_interval_apart(
+        self, mock_settings, mock_brave_response
+    ):
+        """After an idle period, requests start one interval apart from the
+        first: the second does not wait two intervals."""
+        mock_settings.brave.rate_limit = 5.0  # interval (1.0 + 0.1) / 5 = 0.22 s
+        provider = BraveSearchProvider(mock_settings)
+        interval = 0.22
+        start_times = []
+
+        async def record_start(*args, **kwargs):
+            start_times.append(asyncio.get_event_loop().time())
+            return mock_brave_response
+
+        provider._execute_http_request = AsyncMock(side_effect=record_start)
+
+        start = asyncio.get_event_loop().time()
+        await asyncio.gather(*[provider.make_query(f"query_{i}") for i in range(5)])
+
+        offsets = [t - start for t in sorted(start_times)]
+        expected = [i * interval for i in range(5)]
+        for offset, slot in zip(offsets, expected, strict=True):
+            assert slot - 0.01 <= offset < slot + interval / 2, (
+                f"Starts {[round(o, 3) for o in offsets]}, expected {expected}"
+            )

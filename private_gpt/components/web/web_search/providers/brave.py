@@ -44,7 +44,8 @@ class BraveSearchProvider(BaseWebSearchProvider):
     _initialized: bool = False
     _session: aiohttp.ClientSession | None = None
     _rate_limit_lock: asyncio.Lock | None = None
-    _last_request_time: float = 0.0
+    # The next free request slot (event-loop time), never the previous start.
+    _next_request_time: float = 0.0
 
     @inject
     def __init__(self, settings: Settings) -> None:
@@ -233,15 +234,14 @@ class BraveSearchProvider(BaseWebSearchProvider):
         async with self._rate_limit_lock:
             min_interval = (1.0 + _GAP) / self._rate_limit
             now = asyncio.get_event_loop().time()
-            time_since_last = now - self._last_request_time
+            start = max(now, self._next_request_time)
+            wait_time = start - now
 
-            wait_time = max(0, min_interval - time_since_last)
-
-            self._last_request_time = max(now, self._last_request_time) + min_interval
+            self._next_request_time = start + min_interval
 
             logger.debug(
-                f"Rate limit check: time_since_last={time_since_last:.3f}s, "
-                f"will wait {wait_time:.3f}s, next_slot={self._last_request_time:.3f}"
+                f"Rate limit check: will wait {wait_time:.3f}s, "
+                f"next_slot={self._next_request_time:.3f}"
             )
         if wait_time > 0:
             await asyncio.sleep(wait_time)
