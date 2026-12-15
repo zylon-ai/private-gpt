@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import ssl
 from typing import Any
 
 import aiohttp
@@ -179,8 +180,29 @@ class BraveSearchProvider(BaseWebSearchProvider):
     async def _ensure_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
             enabled_proxy = self._settings.server.network.proxy.enabled
-            self._session = aiohttp.ClientSession(trust_env=enabled_proxy)
+            self._session = aiohttp.ClientSession(
+                trust_env=enabled_proxy,
+                connector=aiohttp.TCPConnector(ssl=self._tls_verification()),
+            )
         return self._session
+
+    def _tls_verification(self) -> ssl.SSLContext | bool:
+        """How HTTPS is verified, from ``server.network.ssl``.
+
+        Explicit, because aiohttp builds its default context when it is
+        imported, before the scraper service exports SSL_CERT_FILE and
+        SSL_CERT_DIR.
+        """
+        ssl_config = self._settings.server.network.ssl
+        if not ssl_config.verify_ssl:
+            return False
+        if not ssl_config.cert_file and not ssl_config.cert_dir:
+            return True
+        context = ssl.create_default_context()
+        context.load_verify_locations(
+            cafile=ssl_config.cert_file, capath=ssl_config.cert_dir
+        )
+        return context
 
     async def _wait_for_rate_limit(self) -> None:
         if self._rate_limit_lock is None:
