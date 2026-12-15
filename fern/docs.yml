@@ -80,6 +80,9 @@ navigation:
           - page: vLLM
             slug: providers/vllm
             path: ./docs/pages/providers/vllm.mdx
+          - page: Rapid-MLX
+            slug: providers/rapid-mlx
+            path: ./docs/pages/providers/rapid-mlx.mdx
           - page: DaoXE
             slug: providers/daoxe
             path: ./docs/pages/providers/daoxe.mdx
@@ -107,6 +110,9 @@ navigation:
           - page: HopBase
             slug: providers/hopbase
             path: ./docs/pages/providers/hopbase.mdx
+          - page: Atlas Cloud
+            slug: providers/atlascloud
+            path: ./docs/pages/providers/atlascloud.mdx
           - page: IteraCompute
             slug: providers/iteracompute
             path: ./docs/pages/providers/iteracompute.mdx
