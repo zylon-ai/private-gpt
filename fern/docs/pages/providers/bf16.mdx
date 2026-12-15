@@ -1,0 +1,122 @@
+---
+title: "bf16.ai"
+description: "Configure PrivateGPT with bf16.ai for OpenAI-compatible open-weight chat models and a separate local embeddings server."
+---
+
+[bf16.ai](https://bf16.ai) is a hosted, OpenAI-compatible inference API serving open-weight chat models (including DeepSeek, Qwen, GLM, and Kimi families) at `https://api.bf16.ai/v1`. PrivateGPT connects to it through the existing OpenAI-compatible integration.
+
+`bf16.ai` provides chat/text inference only and does not expose an embeddings endpoint (`/v1/embeddings` returns `404`). This setup sends chat requests to `bf16.ai` and keeps embeddings on a separate local embeddings server, for example [Ollama](/providers/ollama). It does not require a new PrivateGPT backend.
+
+## Setup
+
+<Steps>
+  <Step title="Create a key and choose a chat model">
+    1. Sign up at [bf16.ai](https://bf16.ai) and create an API key (`sk-bf16-v1-...`) in the dashboard.
+    2. Set `BF16_API_KEY` in your environment or `.env` file. Keep the secret out of committed files.
+
+    ```bash
+    export BF16_API_KEY="your-bf16-api-key"
+    ```
+
+    3. List the public model catalog (no API key required) and pick an exact chat model ID from the response — either a pinned open-weight model or a smart router alias such as `bf16/auto`:
+
+    ```bash
+    curl https://api.bf16.ai/v1/models
+    ```
+
+    ```bash
+    export BF16_MODEL="deepseek/deepseek-v4.1-flash-uncensored"
+    ```
+
+    Model IDs include the provider prefix, for example `deepseek/deepseek-v4.1-flash-uncensored`, `qwen/qwen4-35b-a3b-uncensored`, `zai-org/glm-5.3-flash-uncensored`, `moonshotai/kimi-k3.1-pro-uncensored`, or router aliases such as `bf16/auto`. The catalog changes over time, so check `/v1/models` before pinning an ID. See the [bf16.ai model catalog](https://bf16.ai/models) for the current catalog and pricing, and the [bf16.ai docs](https://bf16.ai/docs) for the API reference.
+  </Step>
+
+  <Step title="Start a local embeddings server">
+    Skip this step if you already have an embeddings server. Otherwise, start Ollama and pull an embeddings model:
+
+    ```bash
+    ollama pull mxbai-embed-large
+    ```
+
+    These examples use Ollama's OpenAI-compatible API at `http://localhost:11434/v1`, with the separate placeholder key `ollama` so your `bf16.ai` API key is not sent to the local embeddings server.
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=https://api.bf16.ai/v1 \
+          OPENAI_API_KEY="$BF16_API_KEY" \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT="$BF16_MODEL" \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          private-gpt serve
+        ```
+      </Tab>
+      <Tab title="Docker">
+        ```bash
+        docker run -p 8080:8080 \
+          -e OPENAI_API_BASE=https://api.bf16.ai/v1 \
+          -e OPENAI_API_KEY="$BF16_API_KEY" \
+          -e OPENAI_EMBEDDING_API_BASE=http://host.docker.internal:11434/v1 \
+          -e OPENAI_EMBEDDING_API_KEY=ollama \
+          -e PGPT_LLM_DEFAULT="$BF16_MODEL" \
+          -e PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          zylonai/private-gpt:latest
+        ```
+
+        `host.docker.internal` is provided by Docker Desktop. On Linux Docker Engine, add `--add-host=host.docker.internal:host-gateway`. Ollama must listen on an address reachable from the container.
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=https://api.bf16.ai/v1 \
+          OPENAI_API_KEY="$BF16_API_KEY" \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT="$BF16_MODEL" \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+
+    Follow the corresponding [installation guide](/installation/package) first, including PrivateGPT's other required services.
+  </Step>
+</Steps>
+
+## Advanced profile example
+
+`GET /v1/models` returns `context_window` / `context_length` and `max_tokens` / `max_output_tokens`, so PrivateGPT sets those limits from auto-discovery. Use a `settings-model.yaml` profile if you want to override capability flags (for example disabling image input on a text-only model such as `zai-org/glm-5.3-uncensored`) or attach a local Hugging Face `tokenizer`:
+
+```yaml
+# settings-model.yaml
+llm:
+  default_model: deepseek/deepseek-v4.1-flash-uncensored
+
+models:
+  - name: deepseek/deepseek-v4.1-flash-uncensored
+    type: llm
+    mode: openai
+    prompt_style: chat
+    context_window: 1048576
+    support_tools: true
+    support_reasoning: true
+    support_image: 1
+```
+
+Save the file next to `settings.yaml` (see [Settings & Profiles](/configuration/settings)) and start PrivateGPT with `PGPT_PROFILES=model`. Include `prompt_style: chat` on explicit model entries when a tokenizer is active. See [Model Configuration](/configuration/advanced) for tokenizer and sampling options.
+
+## Model limits and capabilities
+
+- Use the model ID returned by `GET /v1/models` unchanged, including its prefix (for example `deepseek/deepseek-v4.1-flash-uncensored` or `bf16/auto`).
+- `GET /v1/models` lists chat models only and returns `context_window` / `context_length` (`1048576` tokens across active models) and `max_tokens` / `max_output_tokens` (`131072`, or `65536` on quantized variants), so PrivateGPT configures context and output limits from discovery.
+- `bf16.ai` does not expose a `/tokenize` endpoint, so PrivateGPT falls back to character-based token estimation unless you configure a local Hugging Face `tokenizer` in a [model profile](/configuration/advanced).
+- Tool calling, reasoning, structured outputs, and image input depend on the selected model. Check `supports_tools`, `supports_reasoning`, `supports_json_schema`, `supports_vision`, and `input_modalities` in the `/v1/models` response (for example, `zai-org/glm-5.3-uncensored` is text-only with `supports_vision: false`). Because `/v1/models` does not use PrivateGPT's nested `capabilities` object, auto-discovery defaults `support_image` to `1`; override `support_image: 0` in a model profile for text-only models if needed.
+- `bf16.ai` also exposes `/v1/responses` and `/v1/messages`, while PrivateGPT probes `/v1/chat/completions` first and uses Chat Completions by default.
+
+## Privacy and data handling
+
+- Prompts, system instructions, tool payloads, and model completions are processed transiently in volatile memory and are not stored by `bf16.ai`.
+- Non-content operational and anti-abuse metadata (such as request ID, token counts, latency, HTTP status, model slug, and keyed end-user hashes) is retained for up to 90 days, and financial/accounting ledger records are retained for 7 years. See the [bf16.ai Privacy Policy](https://bf16.ai/legal/privacy) for full details.
+- The examples keep embeddings on a local server, but retrieved document excerpts included in a chat prompt are still sent to `https://api.bf16.ai/v1`.
