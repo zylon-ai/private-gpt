@@ -54,16 +54,19 @@ class _LlmComponent:
 
 
 class _SummaryBuilder:
-    def __init__(self, error: Exception | None = None) -> None:
-        self._error = error
+    """Summaries take ``delay`` seconds; a text holding ``FAIL`` raises."""
+
+    def __init__(self, delay: float = 0) -> None:
+        self._delay = delay
 
     def build(self, texts, timeout):
-        error = self._error
+        delay = self._delay
 
         class _Workflow:
             async def run_summary(self, model_id, prompt, stream):
-                if error is not None:
-                    raise error
+                await asyncio.sleep(delay)
+                if "FAIL" in texts[0]:
+                    raise RuntimeError("summary failed")
                 return [SimpleNamespace(text="short summary")]
 
         return _Workflow()
@@ -73,7 +76,7 @@ def _processor(
     params: WebSearchParams,
     pages: dict[str, str],
     delays: dict[str, float] | None = None,
-    summary_error: Exception | None = None,
+    summary_delay: float = 0,
     mode: str = "fast",
 ) -> SelectBestLinks:
     web_search = SimpleNamespace(
@@ -87,7 +90,7 @@ def _processor(
         SimpleNamespace(web_search=web_search),  # type: ignore[arg-type]
         _Scraper(pages, delays or {}),  # type: ignore[arg-type]
         _LlmComponent(),  # type: ignore[arg-type]
-        _SummaryBuilder(summary_error),  # type: ignore[arg-type]
+        _SummaryBuilder(summary_delay),  # type: ignore[arg-type]
     )
 
 
@@ -120,3 +123,65 @@ async def test_cancelling_the_caller_propagates() -> None:
 
     with pytest.raises(asyncio.CancelledError):
         await search
+
+
+def _page(marker: str, words: int) -> str:
+    return " ".join([marker, *["w"] * (words - 1)])
+
+
+# Context window 1000: the budget is 900 tokens, 300 per reference. Pages of
+# about 500 tokens need a summary, and two of them never fit together: a
+# selection of three needs at least two summaries. Without them the search
+# waits its max_timeout_seconds (10), which the tests' 5 seconds catch.
+_SUMMARISING = WebSearchParams(
+    max_timeout_seconds=10,
+    num_references=3,
+    num_concurrent_consumers=3,
+    max_parallel_summary=1,
+    index_weight=0,
+    token_weight=1,
+    token_exponent_penalty=4,
+)
+
+
+async def test_pages_of_equal_priority_are_all_summarised() -> None:
+    # Three pages with the same token count wait while the only summary
+    # worker is busy: taking one from the queue compares the others, which
+    # must never compare the results themselves.
+    pages = {
+        "u0": _page("REL", 500),
+        "u1": _page("REL", 500),
+        "u2": _page("REL", 500),
+        "u3": _page("REL", 500),
+    }
+    params = _SUMMARISING.model_copy(update={"num_concurrent_consumers": 4})
+    processor = _processor(
+        params, pages, delays={"u1": 0.05, "u2": 0.1, "u3": 0.15}, summary_delay=0.3
+    )
+
+    selected = await asyncio.wait_for(
+        processor.process_results("q", _results(pages)), timeout=5
+    )
+
+    assert len(selected) == 3
+    summarised = [r for r in selected if r.content == "short summary"]
+    assert len(summarised) >= 2
+
+
+async def test_a_failed_summary_leaves_its_page_and_summarises_the_others() -> None:
+    pages = {
+        "u0": _page("REL FAIL", 500),
+        "u1": _page("REL", 501),
+        "u2": _page("REL", 502),
+    }
+    processor = _processor(
+        _SUMMARISING, pages, delays={"u1": 0.05, "u2": 0.1}, summary_delay=0.05
+    )
+
+    selected = await asyncio.wait_for(
+        processor.process_results("q", _results(pages)), timeout=5
+    )
+
+    contents = {result.url: result.content for result in selected}
+    assert contents["u1"] == contents["u2"] == "short summary"
+    assert contents["u0"] == pages["u0"]

@@ -1,4 +1,5 @@
 import asyncio
+import itertools
 import logging
 import time
 from asyncio import CancelledError
@@ -91,9 +92,13 @@ class SelectBestLinks(BaseWebSearchResultProcessor):
         token_limit = max_tokens / self._params.num_references
 
         scrape_queue: asyncio.Queue[WebSearchResult | None] = asyncio.Queue()
-        summary_queue: asyncio.PriorityQueue[tuple[float, WebSearchResult | None]] = (
-            asyncio.PriorityQueue()
-        )
+        # (priority, arrival, result): the arrival number breaks a tie in
+        # priority, so the queue never compares two results, which have no
+        # order.
+        summary_queue: asyncio.PriorityQueue[
+            tuple[float, int, WebSearchResult | None]
+        ] = asyncio.PriorityQueue()
+        summary_arrivals = itertools.count()
         is_finished_queue: asyncio.Queue[asyncio.Event | None] = asyncio.Queue()
 
         scraped_results: list[WebSearchResult] = []
@@ -132,7 +137,9 @@ class SelectBestLinks(BaseWebSearchResultProcessor):
                             scraped_results[scraped_results.index(res)] = copy
 
                             priority = self._compute_priority(copy, max_tokens)
-                            await summary_queue.put((priority, copy))
+                            await summary_queue.put(
+                                (priority, next(summary_arrivals), copy)
+                            )
                 except Exception as e:
                     logger.debug(f"Error processing {res.url}: {e}")
                     res.is_in_error = True
@@ -141,7 +148,7 @@ class SelectBestLinks(BaseWebSearchResultProcessor):
 
         async def summary_worker() -> None:
             while True:
-                _priority, res = await summary_queue.get()
+                _priority, _arrival, res = await summary_queue.get()
                 if res is None:
                     break
 
@@ -418,3 +425,8 @@ class SelectBestLinks(BaseWebSearchResultProcessor):
         except asyncio.CancelledError:
             logger.debug(f"Summary task for {res.url} was cancelled")
             raise
+        except Exception:
+            # The page stays as scraped; the summary worker goes on with the
+            # next one instead of dying with the error.
+            logger.warning(f"Summary of {res.url} failed", exc_info=True)
+            return None
