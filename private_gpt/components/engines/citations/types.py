@@ -85,7 +85,10 @@ class Document:
     @classmethod
     def from_chunk(cls, chunk: Chunk) -> "Document":
         """Create a Document instance from a Chunk."""
-        metadata = chunk.metadata or {}
+        # A copy: the chunk is a source the caller still answers, which must
+        # not take the prompt's metadata (file name, artifact, collection,
+        # score) into its own.
+        metadata = dict(chunk.metadata or {})
         metadata.update(chunk.document.doc_metadata or {})
         metadata.update(
             {
@@ -99,7 +102,7 @@ class Document:
             shorter_id=metadata.get(MetadataFlags.SHORTER_ID.value),
             document_id=chunk.document.artifact,
             text=chunk.text,
-            _metadata=chunk.metadata if chunk.metadata else None,
+            _metadata=metadata if chunk.metadata else None,
         )
 
     @classmethod
