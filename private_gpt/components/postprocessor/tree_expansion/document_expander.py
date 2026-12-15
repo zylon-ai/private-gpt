@@ -39,7 +39,7 @@ class ExpansionDirectionProtocol(Protocol):
 
 @dataclass(frozen=True)
 class TableCosts:
-    """What a passage of a table's rows is charged (BUG-33, BUG-36).
+    """What a passage of a table's rows is charged (BUG-33, BUG-43).
 
     A table is stored as a table node, which counts nothing of its own, and
     a node per row, counted as it prints in the whole table: the first row's
@@ -49,7 +49,7 @@ class TableCosts:
     each row's line, and the blank line after its last row when it prints
     two rows or more (`TableRowNode.get_content_internal`).
 
-    A table counted at ingestion since BUG-36 stores each of those pieces'
+    A table counted at ingestion since BUG-43 stores each of those pieces'
     counts (`TableNode.counted_pieces`): its passage is charged exactly what
     it prints, each piece counted on its own. One counted before keeps
     BUG-33's charge: the first row's whole count as the header, the
@@ -67,7 +67,7 @@ class TableCosts:
 
     @staticmethod
     def counted(table: TreeNode) -> bool:
-        """Whether ingestion counted the table's pieces (BUG-36)."""
+        """Whether ingestion counted the table's pieces (BUG-43)."""
         return all(
             key in table.metadata
             for key in (
@@ -141,7 +141,7 @@ def charge_of(nodes: Iterable[TreeNode]) -> int:
 
     Their own counts, but a table's rows as `TableCosts` says: each row its
     line, the table's opening once and its blank line once when two rows or
-    more are picked (BUG-36). Merging growths charges their union this, so a
+    more are picked (BUG-43). Merging growths charges their union this, so a
     table's description and header are charged once.
     """
     total = 0
@@ -161,7 +161,7 @@ def charge_of(nodes: Iterable[TreeNode]) -> int:
 def described_tables(nodes: Iterable[TreeNode]) -> set[str]:
     """The tables of these picked nodes whose passage prints a description.
 
-    A table counted at ingestion with its description (BUG-36) prints it
+    A table counted at ingestion with its description (BUG-43) prints it
     above whichever of its rows a passage prints, and growth charged it with
     the first row picked: the table node is read with the picked nodes for
     its description, even when growth didn't pick it.
@@ -293,7 +293,7 @@ class DocumentTreeExpander:
 
         Its own count, but a table's row as `TableCosts` says: its line, with
         the table's opening when it is the first row picked of it and its
-        blank line when the second (BUG-33, BUG-36).
+        blank line when the second (BUG-33, BUG-43).
         """
         table = table_of(node)
         if table is None:

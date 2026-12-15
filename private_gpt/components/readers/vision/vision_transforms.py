@@ -88,7 +88,7 @@ def vision_docs_transformations(
     yield CreateLlamaIndexRelationshipsTransform.from_defaults()
     # Include token length as metadata
     yield IncludeTokenCountIntoNodesTransform.from_defaults()
-    # And each table's passage pieces, with the same tokenizer (BUG-36)
+    # And each table's passage pieces, with the same tokenizer (BUG-43)
     yield IncludeTableTokenCountsTransform.from_defaults()
     # Be sure that references are right
     yield RefreshTreeNodeTransform.from_defaults()

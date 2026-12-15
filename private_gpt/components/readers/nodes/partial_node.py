@@ -17,7 +17,7 @@ class PartialNode(TreeNode):
         default=None,
         description=(
             "A table placeholder's description block, which a passage prints "
-            "above its rows (BUG-36); set by retrieval's assembly, never stored."
+            "above its rows (BUG-43); set by retrieval's assembly, never stored."
         ),
     )
 

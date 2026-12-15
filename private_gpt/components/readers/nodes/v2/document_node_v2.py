@@ -37,7 +37,7 @@ class DocumentRootNodeV2(DocumentRootNode):
                 "metadata": {
                     "token_count": node.token_count,
                     # A table's passage pieces, counted at ingestion, which
-                    # expansion charges from the skeleton (BUG-36); a table
+                    # expansion charges from the skeleton (BUG-43); a table
                     # counted before has none.
                     **{
                         key: node.metadata[key]

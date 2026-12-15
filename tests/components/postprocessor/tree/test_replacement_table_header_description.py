@@ -1,4 +1,4 @@
-"""A table's passage is charged exactly what it prints (BUG-36).
+"""A table's passage is charged exactly what it prints (BUG-43).
 
 A table is stored as a table node and a node per row, each row counted as it
 prints in the whole table: the first row's count holds the header, the last
@@ -99,7 +99,7 @@ def _table(
 def _stored(
     root: DocumentRootNode, count: Count, pieces: bool = True
 ) -> tuple[DocumentRootNode, dict[str, TreeNode]]:
-    """Counts as ingestion counts (`pieces`: since BUG-36, with each table's
+    """Counts as ingestion counts (`pieces`: since BUG-43, with each table's
     pieces), then reads the document back as the store does: the root with
     its skeleton, every node by itself."""
     root.update_references()
@@ -297,7 +297,7 @@ def test_merged_growths_charge_a_tables_description_and_header_once(
 def test_a_table_counted_before_keeps_its_charge_and_prints_no_description(
     name: str,
 ) -> None:
-    # A document ingested before BUG-36 stores no piece counts: the header
+    # A document ingested before BUG-43 stores no piece counts: the header
     # is charged as the first row's whole count, the description not printed.
     count = TOKENIZERS[name]
     root = DocumentRootNodeV2()

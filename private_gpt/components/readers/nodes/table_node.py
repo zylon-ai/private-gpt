@@ -110,7 +110,7 @@ DEFAULT_TABLE_REPRESENTATION = {
 # table, after another, ends with it (`TableRowNode`'s footer separator).
 TABLE_FOOTER = "\n"
 
-# The metadata keys of a table's passage pieces' counts (BUG-36), which a
+# The metadata keys of a table's passage pieces' counts (BUG-43), which a
 # root's skeleton keeps beside each node's `token_count`.
 TABLE_TOKEN_COUNT_KEYS = (
     MetadataNode.TABLE_DESCRIPTION_TOKEN_COUNT.value,
@@ -391,7 +391,7 @@ class TableNode(TreeNode, arbitrary_types_allowed=True):
     def description_text(self) -> str | None:
         """The description block a passage prints above the table's rows.
 
-        What the table's own view prints before its table (BUG-36).
+        What the table's own view prints before its table (BUG-43).
         """
         if not self.description:
             return None
@@ -400,7 +400,7 @@ class TableNode(TreeNode, arbitrary_types_allowed=True):
     def counted_pieces(self) -> dict[str, str]:
         """A passage's pieces of this table no row's count holds by itself.
 
-        By the metadata key that holds each one's count (BUG-36). The first
+        By the metadata key that holds each one's count (BUG-43). The first
         row's view holds the header before its line, the last row's its line
         and the footer: a passage prints the header before whichever row
         comes first in it, and the footer after the last when it prints two

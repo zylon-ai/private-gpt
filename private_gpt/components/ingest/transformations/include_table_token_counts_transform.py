@@ -1,4 +1,4 @@
-"""Count a table's passage pieces at ingestion (BUG-36).
+"""Count a table's passage pieces at ingestion (BUG-43).
 
 A table is stored as a table node and a node per row, each row counted as it
 prints in the whole table. A passage of some of its rows prints pieces no

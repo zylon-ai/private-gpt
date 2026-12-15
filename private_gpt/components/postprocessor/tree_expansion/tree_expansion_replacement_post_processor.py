@@ -535,7 +535,7 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
                     if intersection_percentage > self.overlap_threshold:
                         # Both expansions charged the shared nodes: charge them
                         # once, and a table's description and header once,
-                        # whether or not its rows are shared (BUG-36).
+                        # whether or not its rows are shared (BUG-43).
                         nodes_by_id = {node.id_: node for node in root_node.flatten()}
                         shared_token_count = (
                             _charge(nodes_by_id, current.node_ids)
@@ -600,7 +600,7 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
 
         # Filter out hit nodes/root nodes with empty subtrees. A subtree's
         # tables whose description prints with their rows are read with it
-        # (BUG-36).
+        # (BUG-43).
         filtered_items = []
         for i, (hit_node, root_node) in enumerate(
             zip(node_selection.hit_nodes, node_selection.root_nodes, strict=False)
@@ -760,7 +760,7 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
         nodes = [node for node in nodes_to_load if node.id_ not in tables]
         trees = TreeNode.rebuild_tree(nodes, root_node=root_node)
         # A table counted with its description prints it above its rows, as
-        # growth charged it (BUG-36); one counted before prints none.
+        # growth charged it (BUG-43); one counted before prints none.
         for tree in trees:
             for node in tree.flatten() if tree else []:
                 table = tables.get(node.id_)
