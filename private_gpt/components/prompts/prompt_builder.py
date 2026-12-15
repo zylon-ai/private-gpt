@@ -176,6 +176,7 @@ class PromptBuilderService:
         if not system_prompt:
             system_prompt = self.template_service.create_prompt_template(
                 "summary/base.j2",
+                max_words=max_words,
             ).format()
 
         rules = (
