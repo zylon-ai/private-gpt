@@ -1,0 +1,101 @@
+---
+title: "IteraCompute"
+description: "Configure PrivateGPT with IteraCompute for GPT, Claude, Gemini, DeepSeek, GLM, Kimi, MiniMax, and Qwen chat models through one OpenAI-compatible base URL, with a separate embeddings server."
+---
+
+[IteraCompute](https://iteracompute.com) is a hosted pay-as-you-go LLM API gateway with an OpenAI-compatible endpoint at `https://api.iteracompute.com/v1`. It serves 70 online models across OpenAI, Anthropic, Google Gemini, DeepSeek, Zhipu GLM, Moonshot Kimi, MiniMax, and Alibaba Qwen through a single API key, so you can switch models in PrivateGPT by changing a model ID. PrivateGPT connects to it through the built-in OpenAI-compatible integration.
+
+IteraCompute serves chat and multimodal generation models and does not serve embedding models. This setup sends chat requests to IteraCompute and keeps embeddings on a separate embeddings server, such as a local [Ollama](/providers/ollama) instance.
+
+## Capabilities with PrivateGPT
+
+| Capability | Status |
+|---|---|
+| Model discovery (`GET /v1/models`) | ✅ anonymous public catalog (`70` online IDs) |
+| Tokenizer endpoint (`/tokenize`) | ❌ |
+| Embeddings | ❌ use a separate embeddings server |
+| Tool / function calling | ✅ model-dependent (advertised in `model_disclosure.model_parameters.features.tools`) |
+| Structured output (`response_format`) | ✅ model-dependent (advertised in `model_disclosure.model_parameters.features.json_mode`) |
+| Streaming | ✅ |
+| Vision / image input | ✅ model-dependent (advertised in `model_disclosure.model_parameters.features.vision`) |
+
+## Setup
+
+<Steps>
+  <Step title="Create an API key and pick a chat model">
+    1. Sign in at [iteracompute.com](https://iteracompute.com) and create an API key in the [API Keys console](https://iteracompute.com/api-keys).
+    2. Set `ITERACOMPUTE_API_KEY` in your environment or `.env` file. Keep secrets out of committed files.
+
+    ```bash
+    export ITERACOMPUTE_API_KEY="your-iteracompute-api-key"
+    ```
+
+    3. Query `/v1/models` (or browse the [model directory](https://iteracompute.com/models/)) and pick an exact model ID unchanged, such as `Auto` (smart routing) or a pinned model like `deepseek/deepseek-v4.1-flash`, `anthropic/claude-sonnet-5-5`, `openai/gpt-6.1-sol`, `gemini/gemini-4-hydrogen`, `z-ai/glm-5.3`, or `qwen/qwen4-max`:
+
+    ```bash
+    curl https://api.iteracompute.com/v1/models \
+      -H "Authorization: Bearer $ITERACOMPUTE_API_KEY"
+    ```
+
+    Per-model context limits, output caps, supported parameters, and pricing are published in the [IteraCompute model catalog](https://iteracompute.com/models/) and [documentation](https://iteracompute.com/docs.html).
+  </Step>
+
+  <Step title="Start a local embeddings server">
+    Skip this step if you already have an embeddings server. Otherwise, start Ollama and pull an embeddings model:
+
+    ```bash
+    ollama pull mxbai-embed-large
+    ```
+
+    The examples below use Ollama's OpenAI-compatible API at `http://localhost:11434/v1` with the placeholder key `ollama`.
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=https://api.iteracompute.com/v1 \
+          OPENAI_API_KEY="$ITERACOMPUTE_API_KEY" \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT=deepseek/deepseek-v4.1-flash \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          private-gpt serve
+        ```
+      </Tab>
+      <Tab title="Docker">
+        ```bash
+        docker run -p 8080:8080 \
+          -e OPENAI_API_BASE=https://api.iteracompute.com/v1 \
+          -e OPENAI_API_KEY="$ITERACOMPUTE_API_KEY" \
+          -e OPENAI_EMBEDDING_API_BASE=http://host.docker.internal:11434/v1 \
+          -e OPENAI_EMBEDDING_API_KEY=ollama \
+          -e PGPT_LLM_DEFAULT=deepseek/deepseek-v4.1-flash \
+          -e PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          zylonai/private-gpt:latest
+        ```
+
+        `host.docker.internal` is provided by Docker Desktop. On Linux Docker Engine, add `--add-host=host.docker.internal:host-gateway`.
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=https://api.iteracompute.com/v1 \
+          OPENAI_API_KEY="$ITERACOMPUTE_API_KEY" \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT=deepseek/deepseek-v4.1-flash \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+
+    Follow the corresponding [installation guide](/installation/package) first, including PrivateGPT's other required services.
+  </Step>
+</Steps>
+
+## Model limits and notes
+
+- Use the exact model ID returned by `GET /v1/models` (for example `deepseek/deepseek-v4.1-flash` or `Auto`) unchanged.
+- `GET /v1/models` exposes `context_window` and `max_output_tokens` per model; check `model_disclosure.model_parameters` to verify whether a specific model accepts `tools`, `response_format`, `vision`, `temperature`, or `reasoning` controls.
+- Keep embeddings on a separate server; retrieved document context included in chat prompts is sent to `https://api.iteracompute.com/v1`.
