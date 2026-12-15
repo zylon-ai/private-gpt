@@ -1,0 +1,153 @@
+---
+title: "Inference.net"
+description: "Configure PrivateGPT with Inference.net for hosted open-weight chat models through one OpenAI-compatible base URL, with a separate embeddings server."
+---
+
+[Inference.net](https://inference.net) is a hosted inference provider with an OpenAI-compatible endpoint at `https://api.inference.net/v1`. It serves open-weight chat and reasoning models including Kimi K3.1 Pro, DeepSeek V4.1 Flash, and GLM-5.3, with automatic prompt caching and default Zero Data Retention (ZDR) on eligible models. PrivateGPT uses it through the existing OpenAI-compatible integration.
+
+Inference.net serves chat and extraction models and does not serve embedding models. This setup sends chat requests to Inference.net and keeps embeddings on your own embeddings server, such as a local [Ollama](/providers/ollama) instance.
+
+## Capabilities with PrivateGPT
+
+| Capability | Status |
+|---|---|
+| Model discovery (`/v1/models`) | ✅ |
+| Tokenizer endpoint (`/tokenize`) | ❌ |
+| Embeddings | ❌ use a separate embeddings server |
+| Tool / function calling | ✅ model-dependent |
+| Structured output (JSON schema) | ✅ model-dependent |
+| Streaming | ✅ |
+| Vision / image input | ✅ model-dependent |
+
+See [https://inference.net/models.json](https://inference.net/models.json) for current model IDs, capabilities, context lengths, and pricing.
+
+---
+
+## Setup
+
+<Steps>
+  <Step title="Create an API key and pick a chat model">
+    1. Sign in to the [Inference.net dashboard](https://inference.net/) and create an API key.
+    2. Set `INFERENCE_API_KEY` in your environment or `.env` file. Keep the secret out of committed files.
+
+    ```bash
+    export INFERENCE_API_KEY="your-inference-net-api-key"
+    ```
+
+    3. List available models and use an exact model ID from `/v1/models`:
+
+    ```bash
+    curl https://api.inference.net/v1/models \
+      -H "Authorization: Bearer $INFERENCE_API_KEY"
+    ```
+
+    Model IDs, context windows, and per-model rates are published in the [Inference.net model catalog](https://inference.net/models/) and machine-readable [models.json](https://inference.net/models.json).
+  </Step>
+
+  <Step title="Start a local embeddings server">
+    Skip this step if you already have an embeddings server. Otherwise, start Ollama and pull an embeddings model:
+
+    ```bash
+    ollama pull mxbai-embed-large
+    ```
+
+    The examples below use Ollama's OpenAI-compatible API at `http://localhost:11434/v1` with the placeholder key `ollama`.
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=https://api.inference.net/v1 \
+          OPENAI_API_KEY="$INFERENCE_API_KEY" \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT=deepseek-v4.1-flash-1017 \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          private-gpt serve
+        ```
+      </Tab>
+      <Tab title="Docker">
+        ```bash
+        docker run -p 8080:8080 \
+          -e OPENAI_API_BASE=https://api.inference.net/v1 \
+          -e OPENAI_API_KEY="$INFERENCE_API_KEY" \
+          -e OPENAI_EMBEDDING_API_BASE=http://host.docker.internal:11434/v1 \
+          -e OPENAI_EMBEDDING_API_KEY=ollama \
+          -e PGPT_LLM_DEFAULT=deepseek-v4.1-flash-1017 \
+          -e PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          zylonai/private-gpt:latest
+        ```
+
+        `host.docker.internal` is provided by Docker Desktop. On Linux Docker Engine, add `--add-host=host.docker.internal:host-gateway`.
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=https://api.inference.net/v1 \
+          OPENAI_API_KEY="$INFERENCE_API_KEY" \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT=deepseek-v4.1-flash-1017 \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+
+    Follow the corresponding [installation guide](/installation/package) first, including PrivateGPT's other required services.
+  </Step>
+</Steps>
+
+---
+
+## Advanced profile example
+
+Inference.net does not expose a `/tokenize` endpoint, so set `context_window` explicitly in `settings-model.yaml` to match the published model limits.
+
+```yaml
+# settings-model.yaml
+llm:
+  default_model: deepseek-v4.1-flash-1017
+
+models:
+  - name: deepseek-v4.1-flash-1017
+    type: llm
+    mode: openai
+    context_window: 1040000
+    support_tools: true
+    support_reasoning: true
+
+  - name: moonshotai/kimi-k3.1-pro
+    type: llm
+    mode: openai
+    context_window: 1048576
+    support_tools: true
+    support_reasoning: true
+
+  - name: glm-5.3
+    type: llm
+    mode: openai
+    context_window: 1048576
+    support_tools: true
+    support_reasoning: true
+```
+
+Run with the profile:
+
+```bash
+OPENAI_API_BASE=https://api.inference.net/v1 \
+  OPENAI_API_KEY="$INFERENCE_API_KEY" \
+  OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+  OPENAI_EMBEDDING_API_KEY=ollama \
+  PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+  PGPT_PROFILES=model \
+  uv run private-gpt serve
+```
+
+---
+
+## Notes
+
+- **Embeddings stay on your server**, while retrieved document excerpts that PrivateGPT puts into a chat prompt are sent to the hosted API.
+- **Zero Data Retention (ZDR)** is enabled by default on eligible Inference.net models. Check `zdrEligible` in [models.json](https://inference.net/models.json) for each model ID.
+- Inference.net also exposes an Anthropic Messages-compatible endpoint (`https://api.inference.net/v1/messages`). PrivateGPT uses the OpenAI-compatible endpoint at `https://api.inference.net/v1`.
