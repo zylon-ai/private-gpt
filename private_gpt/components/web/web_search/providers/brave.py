@@ -313,7 +313,8 @@ class BraveSearchProvider(BaseWebSearchProvider):
         if freshness:
             params["freshness"] = freshness
         if language:
-            params["language"] = language
+            # Brave's documented name for the results' language
+            params["search_lang"] = language
 
         return params
 
