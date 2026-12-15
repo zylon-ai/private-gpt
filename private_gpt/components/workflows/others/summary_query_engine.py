@@ -91,8 +91,12 @@ class SummaryQueryEngine(BaseQueryEngine):
         **response_synthesizer_kwargs: Any,
     ) -> "SummaryQueryEngine":
         llm = llm or Settings.llm
+        # Reserve the output each call asks for, not the model's own num_output:
+        # chunks packed for a smaller reserve make prompt + max_tokens exceed the
+        # context window.
         prompt_helper = SummaryQueryEngine._get_prompt_helper(
             llm=llm,
+            output_tokens=(llm_kwargs or {}).get("max_tokens"),
             **response_synthesizer_kwargs,
         )
         response_synthesizer = TreeSummarizeSynthesizer(
@@ -126,6 +130,7 @@ class SummaryQueryEngine(BaseQueryEngine):
         chunk_size_limit: int | None = None,
         tokenizer: Callable[[str], list[str]] | None = None,
         separator: str = " ",
+        output_tokens: int | None = None,
         **response_synthesizer_kwargs: Any,
     ) -> PromptHelper:
         llm_metadata = (
@@ -134,7 +139,9 @@ class SummaryQueryEngine(BaseQueryEngine):
             else llm.metadata
         )
         context_window: int = llm_metadata.context_window or llm.metadata.context_window
-        num_output: int = llm_metadata.num_output or llm.metadata.num_output
+        num_output: int = (
+            output_tokens or llm_metadata.num_output or llm.metadata.num_output
+        )
 
         return PromptHelper(
             context_window=context_window,
