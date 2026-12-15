@@ -68,6 +68,13 @@ class ScrapeBatcher:
             task = asyncio.create_task(self._dispatch(batch, timeout_seconds))
             self._dispatches.add(task)
             task.add_done_callback(self._dispatches.discard)
+            # A run whose callers are all gone is stopped, not left to finish.
+            for pending in batch:
+                pending.future.add_done_callback(
+                    lambda _future, task=task, batch=batch: _cancel_if_abandoned(
+                        task, batch
+                    )
+                )
 
     async def _close_window(self) -> None:
         await asyncio.sleep(self._wait)
@@ -78,6 +85,10 @@ class ScrapeBatcher:
     async def _dispatch(
         self, batch: list[_PendingScrape], timeout_seconds: int
     ) -> None:
+        # A caller cancelled while the window was open costs no render.
+        batch = [p for p in batch if not p.future.done()]
+        if not batch:
+            return
         try:
             results = await self._run_batch([p.url for p in batch], timeout_seconds)
         except BaseException as exc:
@@ -105,3 +116,8 @@ class ScrapeBatcher:
                 p.future.set_exception(RuntimeError("Scrape batcher is closed"))
         if self._dispatches:
             await asyncio.gather(*self._dispatches, return_exceptions=True)
+
+
+def _cancel_if_abandoned(task: asyncio.Task[None], batch: list[_PendingScrape]) -> None:
+    if not task.done() and all(p.future.cancelled() for p in batch):
+        task.cancel()

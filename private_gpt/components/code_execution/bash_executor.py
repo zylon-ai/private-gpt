@@ -103,6 +103,17 @@ class LocalBashExecutor:
         )
         try:
             out, err = await asyncio.wait_for(proc.communicate(), timeout=wait_s)
+        except asyncio.CancelledError:
+            # The caller is gone: stop the work, not only the wait. The command
+            # runs in its own session, so nothing else would end it.
+            try:
+                if _ISOLATION_AVAILABLE:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                else:
+                    proc.kill()
+            except ProcessLookupError:
+                pass
+            raise
         except TimeoutError:
             try:
                 if _ISOLATION_AVAILABLE:

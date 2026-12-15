@@ -253,17 +253,25 @@ class SelectBestLinks(BaseWebSearchResultProcessor):
         selections_task = asyncio.create_task(selection_worker())
         all_tasks = [*worker_tasks, selections_task]
 
+        # The selection worker ends the wait by cancelling itself; a
+        # cancellation of this call (a client disconnect) must still
+        # propagate once the workers are stopped.
+        caller_cancelled = False
         try:
             await asyncio.wait_for(
                 selections_task, timeout=self._params.max_timeout_seconds
             )
         except (TimeoutError, CancelledError):
+            current = asyncio.current_task()
+            caller_cancelled = current is not None and current.cancelling() > 0
             logger.debug("Completion criteria met or timeout reached")
 
         for task in all_tasks:
             if not task.done():
                 task.cancel()
         await asyncio.gather(*all_tasks, return_exceptions=True)
+        if caller_cancelled:
+            raise CancelledError()
 
         # Return results
         total_elapsed = time.perf_counter() - start

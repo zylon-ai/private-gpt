@@ -128,3 +128,41 @@ async def test_close_fails_pending_requests() -> None:
     with pytest.raises(RuntimeError, match="closed"):
         await pending
     assert recorder.batches == []
+
+
+async def test_request_cancelled_in_the_window_is_not_scraped() -> None:
+    # A caller that is gone (client disconnect) must not cost a page render.
+    recorder = _Recorder()
+    batcher = ScrapeBatcher(
+        batch_size=5, batch_wait_seconds=0.05, run_batch=recorder.run_batch
+    )
+
+    gone = asyncio.create_task(batcher.submit("https://gone.com", 10))
+    kept = asyncio.create_task(batcher.submit("https://kept.com", 10))
+    await asyncio.sleep(0)
+    gone.cancel()
+
+    assert await kept == "<html>https://kept.com</html>"
+    assert recorder.batches == [["https://kept.com"]]
+
+
+async def test_running_batch_is_cancelled_when_all_its_callers_are() -> None:
+    started = asyncio.Event()
+    run_cancelled = asyncio.Event()
+
+    async def run_batch(urls: list[str], timeout_seconds: int) -> list[str | Exception]:
+        started.set()
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            run_cancelled.set()
+            raise
+        return [f"<html>{url}</html>" for url in urls]
+
+    batcher = ScrapeBatcher(batch_size=1, batch_wait_seconds=0, run_batch=run_batch)
+    caller = asyncio.create_task(batcher.submit("https://a.com", 10))
+    await asyncio.wait_for(started.wait(), timeout=1)
+
+    caller.cancel()
+
+    await asyncio.wait_for(run_cancelled.wait(), timeout=1)

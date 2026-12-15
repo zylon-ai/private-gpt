@@ -123,3 +123,31 @@ async def test_local_sandbox_request_timeout_wins(tmp_path: Path) -> None:
 
     assert result.exit_code == 124
     assert result.stderr == "Command timed out after 1s."
+
+
+async def test_cancelled_command_kills_its_process(tmp_path: Path) -> None:
+    # Cancelling the caller (a client disconnect) must stop the work, not
+    # only the wait: the command runs in its own session (setsid).
+    import os
+
+    pid_file = tmp_path / "pid"
+    run = asyncio.create_task(
+        LocalBashExecutor().run(f"echo $$ > {pid_file}; exec sleep 30", tmp_path)
+    )
+    for _ in range(100):
+        if pid_file.exists() and pid_file.read_text().strip():
+            break
+        await asyncio.sleep(0.05)
+    pid = int(pid_file.read_text())
+
+    run.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await run
+
+    for _ in range(100):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        await asyncio.sleep(0.05)
+    pytest.fail(f"process {pid} still running after the cancellation")
