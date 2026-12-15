@@ -182,9 +182,14 @@ class SelectBestLinks(BaseWebSearchResultProcessor):
             selected: list[WebSearchResult] = []
             total_tokens = 0
 
-            # Case 1: Prioritize index
+            # Case 1: Prioritize index, among the pages scraped and judged
+            # relevant (not one still being scraped, nor an irrelevant one).
             if self._params.index_weight and self._params.index_weight > 0:
-                valid_results = [res for res in scraped_results if not res.is_in_error]
+                valid_results = [
+                    res
+                    for res in scraped_results
+                    if not res.is_in_error and res.is_relevant and res.content
+                ]
                 sorted_results = sorted(valid_results, key=lambda x: x.idx or -1)[
                     : self._params.num_references
                 ]

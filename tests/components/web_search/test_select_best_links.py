@@ -185,3 +185,32 @@ async def test_a_failed_summary_leaves_its_page_and_summarises_the_others() -> N
     contents = {result.url: result.content for result in selected}
     assert contents["u1"] == contents["u2"] == "short summary"
     assert contents["u0"] == pages["u0"]
+
+
+async def test_accurate_mode_selects_only_scraped_relevant_pages() -> None:
+    # Rank mode (index_weight > 0) prefers the search rank, among the pages
+    # that were scraped and judged relevant: never one still being scraped
+    # (u0) or one judged not relevant (u1).
+    pages = {
+        "u0": "REL slow",
+        "u1": "nothing here",
+        "u2": "REL two",
+        "u3": "REL three",
+    }
+    params = WebSearchParams(
+        max_timeout_seconds=10,
+        num_references=2,
+        num_concurrent_consumers=4,
+        max_parallel_summary=1,
+        index_weight=1,
+        token_weight=1,
+        token_exponent_penalty=4,
+    )
+    processor = _processor(params, pages, delays={"u0": 3.0}, mode="accurate")
+
+    selected = await asyncio.wait_for(
+        processor.process_results("q", _results(pages)), timeout=2
+    )
+
+    assert [result.url for result in selected] == ["u2", "u3"]
+    assert all(result.is_relevant and result.content for result in selected)
