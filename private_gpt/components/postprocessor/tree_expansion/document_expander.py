@@ -3,6 +3,7 @@ from enum import Enum, auto
 from typing import Any, Protocol
 
 from private_gpt.components.readers.nodes.section_node import SectionNode
+from private_gpt.components.readers.nodes.table_node import TableNode, TableRowNode
 from private_gpt.components.readers.nodes.tree_node import TreeNode
 from private_gpt.settings.settings import settings
 
@@ -83,6 +84,7 @@ class DocumentTreeExpander:
         }
         self.result_nodes_ids = set()
         self._token_counts = {}
+        self._charged_header_rows: set[str] = set()
 
     def fill_window(self) -> tuple[set[str], int]:
         """Main method to expand the document tree within token constraints.
@@ -144,6 +146,46 @@ class DocumentTreeExpander:
         count = node.token_count if not include_subtree else node.get_sum_token_count()
         self._token_counts[key] = count
         return count
+
+    def _get_header_row(self, node: TreeNode) -> TreeNode | None:
+        """The first row of the table a row belongs to, None for other nodes.
+
+        A table is stored as a table node, which costs nothing of its own,
+        and a node per row. The first row's stored count holds the table's
+        header (it is counted as it prints in the table), and a passage
+        prints that header before whichever row of the table comes first in
+        it (BUG-33).
+        """
+        table = node.parent
+        if (
+            not node.isinstance(TableRowNode)
+            or table is None
+            or not table.isinstance(TableNode)
+            or not table.children
+        ):
+            return None
+        first = table.children[0]
+        return first if first.isinstance(TableRowNode) else None
+
+    def _get_visit_token_count(self, node: TreeNode) -> int:
+        """The tokens visiting a node charges.
+
+        Its own count, but a table's header is charged with the first row
+        picked of it (BUG-33), as its first row's whole count, which holds
+        it: a passage of the table's rows then prints no more than its
+        charge, whichever row comes first (over by the first row's own
+        cells when that row isn't picked), and picking the first row later
+        charges nothing more.
+        """
+        own = self._get_token_count(node, include_subtree=False)
+        header_row = self._get_header_row(node)
+        if header_row is None:
+            return own
+        if header_row.id_ in self._charged_header_rows:
+            return 0 if header_row is node else own
+        if header_row is node:
+            return own
+        return own + self._get_token_count(header_row, include_subtree=False)
 
     def _is_already_processed(
         self, node: TreeNode, direction: ExpansionDirection | None
@@ -249,13 +291,16 @@ class DocumentTreeExpander:
             return self._current_success_result
 
         # Check token limit
-        potential_tokens = self._get_token_count(current_node, include_subtree=False)
+        potential_tokens = self._get_visit_token_count(current_node)
         if potential_tokens > self._remaining_tokens:
             logger.debug(f"Exceeded token limit at node: {current_node}")
             return self._current_failure_result
 
         # Update remaining tokens before expansion
         self._remaining_tokens -= potential_tokens
+        header_row = self._get_header_row(current_node)
+        if header_row is not None:
+            self._charged_header_rows.add(header_row.id_)
 
         # First, try to expand downwards (depth-first)
         if include_downwards:
@@ -410,6 +455,10 @@ class DocumentTreeExpander:
                 )
                 results.append(expanded_siblings)
                 if expanded_siblings.is_failure():
+                    # A table grows row by row, without gaps: at the first
+                    # row that doesn't fit, growth stops (BUG-33).
+                    if current_node.isinstance(TableRowNode):
+                        return self._current_failure_result
                     continue
 
                 # Update references for ping-pong expansion

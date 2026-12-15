@@ -24,6 +24,7 @@ from private_gpt.components.postprocessor.tree_expansion.split_subtrees import (
 from private_gpt.components.readers.nodes.document_node import DocumentRootNode
 from private_gpt.components.readers.nodes.frozen_node import FrozenNode
 from private_gpt.components.readers.nodes.partial_node import PartialNode
+from private_gpt.components.readers.nodes.table_node import TableNode
 from private_gpt.components.readers.nodes.tree_node import TreeNode
 from private_gpt.settings.settings import settings
 from private_gpt.utils.random import generate_deterministic_uuid_from_seed
@@ -734,7 +735,12 @@ class TreeExpansionReplacementPostProcessor(BaseNodePostprocessor, ABC):
     def _rebuild_tree(
         self, root_node: DocumentRootNode, nodes_to_load: list[TreeNode]
     ) -> list[TreeNode]:
-        return TreeNode.rebuild_tree(nodes_to_load, root_node=root_node)
+        # A loaded table prints its whole table, whatever rows were picked
+        # and charged; a passage prints only the header and the picked rows
+        # (BUG-33). So the table is left to its skeleton placeholder, which
+        # prints its loaded rows, the first of them with the header.
+        nodes = [node for node in nodes_to_load if not node.isinstance(TableNode)]
+        return TreeNode.rebuild_tree(nodes, root_node=root_node)
 
     def _prune_content(self, nodes: list[TreeNode]) -> list[TreeNode]:
         result = [node.prune() for node in nodes]
