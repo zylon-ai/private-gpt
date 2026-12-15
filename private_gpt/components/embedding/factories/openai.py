@@ -44,7 +44,13 @@ class OpenAIGPTEmbeddingFactory(EmbeddingFactory):
             model=model,
             **batch_size_kwargs(model_config),
         )
-        return embedding_model, model_config.name
+        # Texts are sent with their line breaks (BUG-35). Imported here: it
+        # needs the client library this factory imports above.
+        from private_gpt.components.embedding.custom.openai_line_breaks import (
+            keep_line_breaks,
+        )
+
+        return keep_line_breaks(embedding_model), model_config.name
 
 
 class OpenAIEmbeddingFactory(EmbeddingFactory):
