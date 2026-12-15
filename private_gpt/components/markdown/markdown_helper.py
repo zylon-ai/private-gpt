@@ -189,9 +189,14 @@ class MarkdownHelper:
         processed = []
         for line, is_code in lines:
             # Code is kept as written: `*` and `_` there are not emphasis
-            processed.append(
-                line if is_code else MarkdownHelper._safe_sanity_data(line)
-            )
+            if is_code:
+                processed.append(line)
+                continue
+            # The line ending is not cleaned: a rule's `\s` would take it and
+            # join the next line
+            text = line.splitlines()[0]
+            ending = line[len(text) :]
+            processed.append(MarkdownHelper._safe_sanity_data(text) + ending)
 
         return index, processed
 
