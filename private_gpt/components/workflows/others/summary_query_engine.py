@@ -196,6 +196,12 @@ class SummaryQueryEngine(BaseQueryEngine):
                         source_nodes=source_nodes,
                     )
 
+            # No partial summary (the model answered nothing): nothing to reduce.
+            # Synthesizing over no nodes answers the placeholder "Empty Response",
+            # which callers would take as the summary.
+            if response is None and not partial_summary_nodes:
+                response = Response(response="", source_nodes=[])
+
             # Generate final response
             if response is None:
                 response = self.synthesize(
@@ -242,6 +248,12 @@ class SummaryQueryEngine(BaseQueryEngine):
                         response=full_content,
                         source_nodes=source_nodes,
                     )
+
+            # No partial summary (the model answered nothing): nothing to reduce.
+            # Synthesizing over no nodes answers the placeholder "Empty Response",
+            # which callers would take as the summary.
+            if response is None and not partial_summary_nodes:
+                response = Response(response="", source_nodes=[])
 
             # Generate final response
             if response is None:
