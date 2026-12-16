@@ -181,7 +181,10 @@ class VisionReader(IngestionReader):
         extra_info: dict[str, Any] | None = None,
         execute_transformations: bool = True,
         notification: NotifyProtocol | None = None,
+        *args: Any,
+        **load_kwargs: Any,
     ) -> AsyncIterable[BaseNode]:
+        del args, load_kwargs
         file_name = file_info.file_name or "unknown"
         self._ensure_vision_available(file_name)
 
