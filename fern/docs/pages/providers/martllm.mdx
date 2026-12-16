@@ -1,28 +1,28 @@
 ---
-title: "UberLLM"
-description: "Configure PrivateGPT with UberLLM for OpenAI-compatible chat models and a separate local embeddings server."
+title: "MartLLM"
+description: "Configure PrivateGPT with MartLLM for OpenAI-compatible chat models and a separate local embeddings server."
 ---
 
-[UberLLM](https://uberllm.dev) is a pay-as-you-go, OpenAI-compatible API that serves chat models such as GPT, Claude, Gemini, DeepSeek, Qwen and Kimi through one key. PrivateGPT can use its Chat Completions endpoint at `https://api.uberllm.dev/v1` through the existing OpenAI-compatible integration.
+[MartLLM](https://martllm.com/?ref=agent:private-gpt) (formerly UberLLM) is a pay-as-you-go, OpenAI-compatible API that serves chat models such as GPT, Claude, Gemini, DeepSeek, Qwen and Kimi through one key. PrivateGPT can use its Chat Completions endpoint at `https://api.martllm.com/v1` through the existing OpenAI-compatible integration.
 
-UberLLM has no embeddings endpoint, so this setup sends chat requests to UberLLM and keeps embeddings on a separate local [Ollama](/providers/ollama) server. It does not require a new PrivateGPT backend.
+This setup sends chat requests to MartLLM and keeps embeddings on a separate local [Ollama](/providers/ollama) server, so your documents are embedded on your machine. MartLLM also has an OpenAI-compatible `/v1/embeddings` endpoint (list its models with `curl "https://api.martllm.com/v1/models?type=embedding"`) if you prefer hosted embeddings. It does not require a new PrivateGPT backend.
 
 ## Setup
 
 <Steps>
   <Step title="Create a key and choose a chat model">
-    1. Sign up at [uberllm.dev](https://uberllm.dev), add prepaid credit and create an API key.
+    1. Sign up at [martllm.com](https://martllm.com/signup?ref=agent:private-gpt), add prepaid credit and create an API key.
     2. Set `OPENAI_API_KEY` in your environment or `.env` file. Keep the secret out of committed files.
     3. List the chat models:
 
     ```bash
-    curl https://api.uberllm.dev/v1/models
+    curl https://api.martllm.com/v1/models
     ```
 
-    Model IDs use the `provider/model` form, for example `deepseek/deepseek-v4-flash`. Set `UBERLLM_MODEL` to the exact ID of a chat model from the response:
+    Model IDs use the `provider/model` form, for example `deepseek/deepseek-v4-flash`. Set `MARTLLM_MODEL` to the exact ID of a chat model from the response:
 
     ```bash
-    export UBERLLM_MODEL="deepseek/deepseek-v4-flash"
+    export MARTLLM_MODEL="deepseek/deepseek-v4-flash"
     ```
   </Step>
 
@@ -40,10 +40,10 @@ UberLLM has no embeddings endpoint, so this setup sends chat requests to UberLLM
     <Tabs>
       <Tab title="Package install">
         ```bash
-        OPENAI_API_BASE=https://api.uberllm.dev/v1 \
+        OPENAI_API_BASE=https://api.martllm.com/v1 \
           OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
           OPENAI_EMBEDDING_API_KEY=ollama \
-          PGPT_LLM_DEFAULT="$UBERLLM_MODEL" \
+          PGPT_LLM_DEFAULT="$MARTLLM_MODEL" \
           PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
           private-gpt serve
         ```
@@ -51,11 +51,11 @@ UberLLM has no embeddings endpoint, so this setup sends chat requests to UberLLM
       <Tab title="Docker">
         ```bash
         docker run -p 8080:8080 \
-          -e OPENAI_API_BASE=https://api.uberllm.dev/v1 \
+          -e OPENAI_API_BASE=https://api.martllm.com/v1 \
           -e OPENAI_API_KEY \
           -e OPENAI_EMBEDDING_API_BASE=http://host.docker.internal:11434/v1 \
           -e OPENAI_EMBEDDING_API_KEY=ollama \
-          -e PGPT_LLM_DEFAULT="$UBERLLM_MODEL" \
+          -e PGPT_LLM_DEFAULT="$MARTLLM_MODEL" \
           -e PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
           zylonai/private-gpt:latest
         ```
@@ -64,10 +64,10 @@ UberLLM has no embeddings endpoint, so this setup sends chat requests to UberLLM
       </Tab>
       <Tab title="uv (local)">
         ```bash
-        OPENAI_API_BASE=https://api.uberllm.dev/v1 \
+        OPENAI_API_BASE=https://api.martllm.com/v1 \
           OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
           OPENAI_EMBEDDING_API_KEY=ollama \
-          PGPT_LLM_DEFAULT="$UBERLLM_MODEL" \
+          PGPT_LLM_DEFAULT="$MARTLLM_MODEL" \
           PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
           uv run private-gpt serve
         ```
