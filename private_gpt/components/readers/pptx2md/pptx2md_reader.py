@@ -250,7 +250,7 @@ class PPTX2MdReader(IngestionReader):
                     temp_dir=temp_dir,
                 )
 
-                if self._reader_settings.vision.is_enabled:
+                if vision_mode != "none":
                     if notification:
                         notification(
                             percentage=0,
