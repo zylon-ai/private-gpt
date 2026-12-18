@@ -58,13 +58,13 @@ class BaseContentBlock(BaseModel, StandardContentProtocol):
 
     @model_validator(mode="before")
     @classmethod
-    def validate_metadata(
-        cls, values: dict[str, Any] | tuple[tuple[str, Any], ...] | None
-    ) -> dict[str, Any] | None:
-        if values is None:
-            return values
+    def validate_metadata(cls, values: Any) -> Any:
         if isinstance(values, tuple):
             values = dict(values)
+        # Non-discriminated unions (e.g. ContentBlockType) can hand a raw string
+        # to a block model; `"metadata" in values` would then be a substring test.
+        if not isinstance(values, dict):
+            return values
         if "metadata" in values:
             try:
                 values["_meta"] = values.pop("metadata")
