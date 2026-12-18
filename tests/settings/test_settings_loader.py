@@ -120,3 +120,31 @@ def test_discover_exporters_from_environment() -> None:
     # Valid settings as they come from the environment.
     for exporter in exporters:
         ObservabilityExporterSettings.model_validate(exporter)
+
+
+def test_environment_placeholder_inside_a_value_is_expanded() -> None:
+    sample_yaml = """
+    url: https://${TEST_HOST}/v1
+    name: ${TEST_PREFIX}-suffix
+    pair: ${TEST_FIRST}${TEST_SECOND}
+    """
+    env = {
+        "TEST_HOST": "example.com",
+        "TEST_PREFIX": "pgpt",
+        "TEST_FIRST": "one",
+        "TEST_SECOND": "two",
+    }
+    loaded = load_yaml_with_envvars(io.StringIO(sample_yaml), env)
+    assert loaded == {
+        "url": "https://example.com/v1",
+        "name": "pgpt-suffix",
+        "pair": "onetwo",
+    }
+
+
+def test_environment_placeholder_default_keeps_trailing_text() -> None:
+    sample_yaml = """
+    replaced: ${TEST_MISSING:fallback}-suffix
+    """
+    loaded = load_yaml_with_envvars(io.StringIO(sample_yaml), {})
+    assert loaded["replaced"] == "fallback-suffix"
