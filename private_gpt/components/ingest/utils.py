@@ -416,7 +416,11 @@ def get_file_info(
     file_size = get_filesize(file_data)
     notify()
 
-    guest_mime_type = get_guest_mime_type(file_data)
+    # The guest type is what the uploader claimed, so it comes from the
+    # uploaded name. The stored path is often a generated name with no
+    # extension, which would leave the guest type empty and skip the
+    # mismatch check in validation.
+    guest_mime_type = get_guest_mime_type(Path(file_name) if file_name else file_data)
     notify()
 
     actual_mime_type = get_actual_mime_type(file_data)
