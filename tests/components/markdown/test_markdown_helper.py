@@ -67,3 +67,19 @@ def test_inline_code_inside_link_is_restored() -> None:
     assert MarkdownHelper.sanitize_markdown(markdown) == (
         "See [`load_user_data`](https://example.com/load_user_data) here.\n"
     )
+
+
+def test_placeholder_like_text_is_not_rewritten() -> None:
+    markdown = "PATTERN-PLACEHOLDER-0 and [link](https://example.com) **here**.\n"
+
+    assert MarkdownHelper.sanitize_markdown(markdown) == (
+        "PATTERN-PLACEHOLDER-0 and [link](https://example.com) here.\n"
+    )
+
+
+def test_placeholder_like_text_with_code_span_is_not_rewritten() -> None:
+    markdown = "XPATTERN-PLACEHOLDER-0 PATTERN-PLACEHOLDER-1 and `code` **here**.\n"
+
+    assert MarkdownHelper.sanitize_markdown(markdown) == (
+        "XPATTERN-PLACEHOLDER-0 PATTERN-PLACEHOLDER-1 and `code` here.\n"
+    )

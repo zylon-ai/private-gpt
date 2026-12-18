@@ -123,6 +123,7 @@ class MarkdownHelper:
     def _protect_patterns() -> tuple[Callable[[str], str], Callable[[str], str]]:
         """Create functions to protect and restore patterns in text."""
         _placeholders: list[str] = []
+        _prefix: list[str] = []
 
         def protect(text: str) -> str:
             """Replace patterns with temporary placeholders."""
@@ -133,8 +134,15 @@ class MarkdownHelper:
             # Combined pattern for both images and URIs
             combined_pattern = rf"({image_pattern}|{uri_pattern})"
 
+            # The placeholder prefix must not occur in the text itself,
+            # or restore would also rewrite that original occurrence.
+            prefix = "PATTERN-PLACEHOLDER"
+            while prefix in text:
+                prefix = f"X{prefix}"
+            _prefix.append(prefix)
+
             def replace(match: re.Match[str]) -> str:
-                placeholder = f"PATTERN-PLACEHOLDER-{len(_placeholders)}"
+                placeholder = f"{prefix}-{len(_placeholders)}"
                 _placeholders.append(match.group(0))
                 return placeholder
 
@@ -148,8 +156,9 @@ class MarkdownHelper:
             result = text
             # Newest first: a link may wrap an earlier placeholder (inline code),
             # and PATTERN-PLACEHOLDER-1 is a prefix of PATTERN-PLACEHOLDER-10.
+            prefix = _prefix[0] if _prefix else "PATTERN-PLACEHOLDER"
             for i, pattern in reversed(list(enumerate(_placeholders))):
-                placeholder = f"PATTERN-PLACEHOLDER-{i}"
+                placeholder = f"{prefix}-{i}"
                 result = result.replace(placeholder, pattern)
             return result
 
