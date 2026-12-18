@@ -141,13 +141,22 @@ class PatchedOpenAILLM(StructuredChatMixin, OpenAIBase):  # type: ignore[misc]
                                 ),
                             )
                         )
-                msg.additional_kwargs["tool_calls"] = openai_tool_calls
+                # Copy: the history keeps its ToolSelection objects. Writing the
+                # OpenAI form back into msg.additional_kwargs changed the stored
+                # message, and the next tool round read ChoiceDeltaToolCall where
+                # it expects ToolSelection ("tool_id: Field required").
+                additional_kwargs = {
+                    **msg.additional_kwargs,
+                    "tool_calls": openai_tool_calls,
+                }
+            else:
+                additional_kwargs = msg.additional_kwargs
 
             normalized.append(
                 ChatMessage(
                     role=msg.role,
                     blocks=blocks,
-                    additional_kwargs=msg.additional_kwargs,
+                    additional_kwargs=additional_kwargs,
                 )
             )
         return normalized
