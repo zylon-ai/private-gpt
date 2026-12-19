@@ -89,6 +89,6 @@ Scrokroad serves chat models and does not provide an embeddings endpoint. This s
 
 - Use the model ID returned by `/v1/models` unchanged.
 - `/v1/models` returns `context_length` for each model, so PrivateGPT sets the context window from discovery (1,048,576 tokens on every current model).
-- Discovery also registers every model with image input on. One model, `glm-5.3-uncensored`, is text only, so do not send images to it. The others accept images as base64 data URLs; remote image URLs are rejected.
+- Discovery also registers every model with image input on. Two models, `glm-5.3-uncensored` and `waypoint-1.0`, are text only, so do not send images to them. The others accept images as base64 data URLs; remote image URLs are rejected.
 - Tool calling is supported on every listed model.
 - The examples keep embeddings on a separate server. Retrieved document excerpts included in a chat prompt are still sent to the hosted API.
