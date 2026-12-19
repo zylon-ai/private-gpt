@@ -13,7 +13,11 @@ def df_to_minimal_markdown(df: pd.DataFrame, allow_empty: bool = True) -> str:
 
     # Function to format a row with one space before and after each cell's content
     def format_row(row: list[str]) -> str:
-        result = "| " + " | ".join(str(cell).strip() for cell in row) + " |"
+        result = (
+            "| "
+            + " | ".join(str(cell).strip().replace("|", "\\|") for cell in row)
+            + " |"
+        )
         return " ".join(result.split())
 
     # Create the header row and separator row
