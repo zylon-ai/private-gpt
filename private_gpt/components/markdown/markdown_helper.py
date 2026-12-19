@@ -126,21 +126,26 @@ class MarkdownHelper:
 
         def protect(text: str) -> str:
             """Replace patterns with temporary placeholders."""
-            # Match both image syntax and URI patterns
-            image_pattern = r"!\[\([^)]+\)\]\([^)]+\)"
+            # Match both image syntax and URI patterns. Image syntax allows
+            # padding spaces around the alt text and the URL; keep them out of
+            # the placeholder so the sanitizer still normalizes them.
+            image_pattern = r"!\[\s*([^]]*?)\s*\]\(\s*([^)]+?)\s*\)"
             uri_pattern = r"(?<!!)\[([^]]+)\]\(([^)]+)\)"
-
-            # Combined pattern for both images and URIs
-            combined_pattern = rf"({image_pattern}|{uri_pattern})"
 
             def replace(match: re.Match[str]) -> str:
                 placeholder = f"PATTERN-PLACEHOLDER-{len(_placeholders)}"
                 _placeholders.append(match.group(0))
                 return placeholder
 
+            def replace_image(match: re.Match[str]) -> str:
+                placeholder = f"PATTERN-PLACEHOLDER-{len(_placeholders)}"
+                _placeholders.append(f"![{match.group(1)}]({match.group(2)})")
+                return placeholder
+
             # Inline code is literal text: protect it before anything else
             protected = _CODE_SPAN_PATTERN.sub(replace, text)
-            protected = re.sub(combined_pattern, replace, protected)
+            protected = re.sub(image_pattern, replace_image, protected)
+            protected = re.sub(uri_pattern, replace, protected)
             return protected
 
         def restore(text: str) -> str:
