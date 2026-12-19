@@ -1,0 +1,94 @@
+---
+title: "Scrokroad"
+description: "Configure PrivateGPT with Scrokroad for OpenAI-compatible open-weight chat models and a separate local embeddings server."
+---
+
+[Scrokroad](https://scrokroad.com) is an OpenAI-compatible API for open-weight models (DeepSeek V4.1 Flash, GLM-5.3, Kimi K3.1 Pro, Qwen4 35B, MiniMax M3.1 Flash), including uncensored variants, at `https://api.scrokroad.com/v1`. PrivateGPT can use it through the existing OpenAI-compatible integration, with no code changes.
+
+Scrokroad serves chat models and does not provide an embeddings endpoint. This setup sends chat requests to Scrokroad and keeps embeddings on your existing embedding setup, for example a local [Ollama](/providers/ollama) server.
+
+## Setup
+
+<Steps>
+  <Step title="Create a key and choose a chat model">
+    1. Sign up at [scrokroad.com](https://scrokroad.com) and create an API key in the [console](https://scrokroad.com/dashboard/keys).
+    2. Set `SCROKROAD_API_KEY` in your environment or `.env` file. Keep the secret out of committed files.
+
+    ```bash
+    export SCROKROAD_API_KEY="your-scrokroad-api-key"
+    ```
+
+    3. List the models your key can use and pick the exact ID of a chat model from the response:
+
+    ```bash
+    curl https://api.scrokroad.com/v1/models -H "Authorization: Bearer $SCROKROAD_API_KEY"
+    ```
+
+    ```bash
+    export SCROKROAD_MODEL="deepseek-v4.1-flash"
+    ```
+
+    Each ID names one exact model variant. Models, limits and prices: [scrokroad.com/models](https://scrokroad.com/models).
+  </Step>
+
+  <Step title="Start a local embeddings server">
+    Skip this step if you already have an embeddings server. Otherwise, start Ollama and pull the embeddings model:
+
+    ```bash
+    ollama pull mxbai-embed-large
+    ```
+
+    These examples use Ollama's OpenAI-compatible API at `http://localhost:11434/v1`, with the separate placeholder key `ollama`.
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=https://api.scrokroad.com/v1 \
+          OPENAI_API_KEY="$SCROKROAD_API_KEY" \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT="$SCROKROAD_MODEL" \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          private-gpt serve
+        ```
+      </Tab>
+      <Tab title="Docker">
+        ```bash
+        docker run -p 8080:8080 \
+          -e OPENAI_API_BASE=https://api.scrokroad.com/v1 \
+          -e OPENAI_API_KEY="$SCROKROAD_API_KEY" \
+          -e OPENAI_EMBEDDING_API_BASE=http://host.docker.internal:11434/v1 \
+          -e OPENAI_EMBEDDING_API_KEY=ollama \
+          -e PGPT_LLM_DEFAULT="$SCROKROAD_MODEL" \
+          -e PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          zylonai/private-gpt:latest
+        ```
+
+        `host.docker.internal` is provided by Docker Desktop. On Linux Docker Engine, add `--add-host=host.docker.internal:host-gateway`. Ollama must listen on an address reachable from the container.
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=https://api.scrokroad.com/v1 \
+          OPENAI_API_KEY="$SCROKROAD_API_KEY" \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT="$SCROKROAD_MODEL" \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+
+    Follow the corresponding [installation guide](/installation/package) first, including PrivateGPT's other required services.
+  </Step>
+</Steps>
+
+## Model limits and capabilities
+
+- Use the model ID returned by `/v1/models` unchanged.
+- `/v1/models` returns `context_length` for each model, so PrivateGPT sets the context window from discovery (1,048,576 tokens on every current model).
+- Discovery also registers every model with image input on. Two models, `glm-5.3-uncensored` and `waypoint-1.0`, are text only, so do not send images to them. The others accept images as base64 data URLs; remote image URLs are rejected.
+- Tool calling is supported on every listed model.
+- The examples keep embeddings on a separate server. Retrieved document excerpts included in a chat prompt are still sent to the hosted API.
