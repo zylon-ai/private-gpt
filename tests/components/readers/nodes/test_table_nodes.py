@@ -702,8 +702,8 @@ def test_table_row_special_characters() -> None:
     row = TableRowNode(header=headers, content=special_content)
     content = row.get_content(metadata_mode=TreeMetadataMode.LLM)
 
-    # Should preserve special characters
-    assert "text|with|pipes" in content
+    # Should preserve special characters; pipes are escaped to stay inside the cell
+    assert "text\\|with\\|pipes" in content
     assert "<html>tags</html>" in content
     assert "text&with&ampersands" in content
 
