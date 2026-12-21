@@ -105,6 +105,32 @@ With `simple_text`, the tool returns the provider's excerpts directly. To try
 it on your running server, send `{"query":"NASA Voyager interstellar mission"}`
 to `POST /v1/tools/web-search`, or enable **Web** in a Workbench chat.
 
+### Search with SearchApi
+
+Set `web_search.provider: searchapi` to get Google results from
+[SearchApi](https://www.searchapi.io/docs/google). This sends search queries to
+`https://www.searchapi.io/api/v1/search` with `engine=google`. Set
+`PGPT_SEARCHAPI_API_KEY` to your SearchApi API key.
+
+```yaml
+web_fetch:
+  enabled: true
+
+web_search:
+  enabled: true
+  provider: searchapi
+  processor: simple_text
+
+searchapi:
+  api_key: ${PGPT_SEARCHAPI_API_KEY:}
+```
+
+Google returns up to 10 results per page, so asking for more than 10 links
+makes one request per extra page (up to 20 links). With `simple_text`, the tool
+returns Google's snippets directly. Some Google results link to a
+`https://www.google.com/goto?url=...` address that redirects to the publisher's
+page; those links are kept as SearchApi returns them.
+
 ### Settings
 
 | Setting | Description |
@@ -112,7 +138,7 @@ to `POST /v1/tools/web-search`, or enable **Web** in a Workbench chat.
 | `web_fetch.enabled` | Enables URL fetching and text extraction. |
 | `web_fetch.timeout_seconds` | Timeout for fetching a page. |
 | `web_search.enabled` | Enables web search. |
-| `web_search.provider` | Search provider. Built-in options are `brave`, `mock`, and `parallel`. |
+| `web_search.provider` | Search provider. Built-in options are `brave`, `mock`, `parallel`, and `searchapi`. |
 | `web_search.processor` | Post-processing strategy for results. |
 | `web_search.num_links` | Maximum number of fetched search results. |
 | `web_search.mode_quality` | Preset that controls the fast vs accurate parameter block. |
@@ -122,3 +148,5 @@ to `POST /v1/tools/web-search`, or enable **Web** in a Workbench chat.
 | `brave.rate_limit` | Minimum seconds between Brave API requests. |
 | `parallel.api_key` | Optional Parallel API key. |
 | `parallel.timeout` | Timeout in seconds for searching with Parallel. |
+| `searchapi.api_key` | SearchApi API key. Required when using `provider: searchapi`. |
+| `searchapi.timeout` | Timeout in seconds for searching with SearchApi. |
