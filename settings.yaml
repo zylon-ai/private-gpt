@@ -355,6 +355,10 @@ parallel:
   api_key: ${PGPT_PARALLEL_API_KEY:}
   timeout: ${PGPT_PARALLEL_TIMEOUT:30}
 
+searchapi:
+  api_key: ${PGPT_SEARCHAPI_API_KEY:}
+  timeout: ${PGPT_SEARCHAPI_TIMEOUT:30}
+
 skills:
   database: ${PGPT_SKILLS_DATABASE:sqlite}
   storage_provider: ${PGPT_SKILLS_STORAGE_PROVIDER:local}
