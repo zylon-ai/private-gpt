@@ -68,6 +68,7 @@ class ChatAsyncFacadeService:
                 exception=chat_response.exception,
                 stop_reason=chat_response.stop_reason,
                 usage=chat_response.usage,
+                model=chat_response.model,
             )
 
     async def _cancellable_stream_generator(

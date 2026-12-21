@@ -110,11 +110,11 @@ Each [GitHub release](https://github.com/zylon-ai/private-gpt/releases) includes
 
 PrivateGPT starts without any of these, but some document features need native tools. The Docker image and the Homebrew formula already include `libmagic`.
 
-| Tool | Used for | macOS | Debian / Ubuntu | Windows |
-|---|---|---|---|---|
-| `libmagic` | Detecting file types from content | `brew install libmagic` | `sudo apt install libmagic1` | Not available; PrivateGPT falls back to file extensions |
-| LibreOffice | Converting `.doc`, `.ppt`, `.xls` files | `brew install --cask libreoffice` | `sudo apt install libreoffice` | [Installer](https://www.libreoffice.org/download/), with `soffice` on `PATH` |
-| Ghostscript | Rendering slides to images | `brew install ghostscript` | `sudo apt install ghostscript` | [Installer](https://ghostscript.com/releases/), with `gs` on `PATH` |
+| Tool | Used for | macOS | Debian / Ubuntu | openSUSE | Windows |
+|---|---|---|---|---|---|
+| `libmagic` | Detecting file types from content | `brew install libmagic` | `sudo apt install libmagic1` | `sudo zypper install libmagic1` | Not available; PrivateGPT falls back to file extensions |
+| LibreOffice | Converting `.doc`, `.ppt`, `.xls` files | `brew install --cask libreoffice` | `sudo apt install libreoffice` | `sudo zypper install libreoffice` | [Installer](https://www.libreoffice.org/download/), with `soffice` on `PATH` |
+| Ghostscript | Rendering slides to images | `brew install ghostscript` | `sudo apt install ghostscript` | `sudo zypper install ghostscript` | [Installer](https://ghostscript.com/releases/), with `gs` on `PATH` |
 
 ## Verify
 

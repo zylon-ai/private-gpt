@@ -96,8 +96,11 @@ class RawMessageStartEvent(BaseContentBlock, StandardContentProtocol):
     message: Message = Field(default_factory=Message)
 
     @classmethod
-    def from_defaults(cls) -> "RawMessageStartEvent":
-        return cls(message=Message(usage=Usage(input_tokens=0, output_tokens=0)))
+    def from_defaults(cls, model: str | None = None) -> "RawMessageStartEvent":
+        message = Message(usage=Usage(input_tokens=0, output_tokens=0))
+        if model:
+            message.model = model
+        return cls(message=message)
 
 
 class RawMessageDeltaEvent(BaseContentBlock, StandardContentProtocol):

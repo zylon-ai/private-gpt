@@ -14,6 +14,7 @@ from private_gpt.events.models import (
     RawContentBlockStartEvent,
     RawContentBlockStopEvent,
     RawMessageDeltaEvent,
+    RawMessageStartEvent,
     SourceBlock,
     SourceDelta,
     TextBlock,
@@ -39,6 +40,7 @@ class ChatResponse(BaseModel):
     )
     stop_reason: str | None = Field(default=None, description="Finish reason")
     usage: Usage | None = Field(default=None, description="Usage information")
+    model: str | None = Field(default=None, description="Model that answered")
 
     class Config:
         arbitrary_types_allowed = True
@@ -99,6 +101,9 @@ async def fold_events(
             response.exception = event.exception
             yield response
             break
+
+        elif isinstance(event, RawMessageStartEvent):
+            response.model = event.message.model
 
         elif isinstance(event, RawContentBlockStartEvent) and event.content_block:
             if event.block_id not in content_blocks:
