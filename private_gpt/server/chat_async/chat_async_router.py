@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Annotated, Any
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
@@ -279,6 +280,9 @@ async def chat_messages(
     message_id = await chat_service.initiate_chat_stream(
         request=chat_request,
         message_id=message_id,
+        # A caller can reuse a deleted handle. Broker queues, tool callbacks
+        # and idempotency claims must belong to just this execution.
+        execution_id=str(uuid4()) if message_id else None,
     )
 
     return ChatResponse(

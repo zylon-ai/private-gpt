@@ -173,7 +173,19 @@ class StreamProcessor:
 
     async def cancel_stream_processing(self, correlation_id: str) -> bool:
         """Cancel stream processing."""
-        success = await self.task_manager.cancel(correlation_id)
+        stream = await self.stream_service.get_stream_metadata(correlation_id)
+        if stream is None or stream.status in (
+            StreamStatus.COMPLETED,
+            StreamStatus.CANCELLED,
+            StreamStatus.ERROR,
+            StreamStatus.FAILED,
+        ):
+            return False
+        # Readers and the local relay use the public handle. The scheduled
+        # work can belong to a separate execution, even on another replica.
+        success = await self.task_manager.cancel(
+            correlation_id, execution_id=stream.metadata.get("_execution_id")
+        )
         if success:
             await self.stream_service.update_stream_status(
                 correlation_id,

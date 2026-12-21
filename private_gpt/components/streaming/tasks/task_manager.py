@@ -70,12 +70,14 @@ class TaskManager:
 
         return True
 
-    async def cancel(self, correlation_id: str) -> bool:
+    async def cancel(
+        self, correlation_id: str, *, execution_id: str | None = None
+    ) -> bool:
         from private_gpt.server.chat.chat_service import ChatService
 
         chat_service = get_global_injector().get(ChatService)
         success = await self.cancel_task(correlation_id)
-        scheduled_cancel = await chat_service.cancel(correlation_id)
+        scheduled_cancel = await chat_service.cancel(execution_id or correlation_id)
         return success or scheduled_cancel
 
     def _cleanup_task(self, correlation_id: str) -> None:

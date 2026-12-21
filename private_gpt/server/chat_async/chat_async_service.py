@@ -27,7 +27,11 @@ class ChatAsyncService:
         self._chat_facade = chat_facade
 
     async def initiate_chat_stream(
-        self, request: ChatRequest, message_id: str | None = None
+        self,
+        request: ChatRequest,
+        message_id: str | None = None,
+        *,
+        execution_id: str | None = None,
     ) -> str:
         """Initiate a chat completion stream."""
         message_id = message_id or str(uuid4())
@@ -37,7 +41,7 @@ class ChatAsyncService:
         request = request.model_copy(
             update={
                 "context": request.context.model_copy(
-                    update={"correlation_id": message_id}
+                    update={"correlation_id": execution_id or message_id}
                 )
             }
         )
@@ -53,6 +57,7 @@ class ChatAsyncService:
                 "message_count": len(request.messages),
                 "thinking_enabled": request.thinking.enabled,
                 **trace_reference(),
+                **({"_execution_id": execution_id} if execution_id else {}),
             },
         )
 
@@ -83,4 +88,9 @@ class ChatAsyncService:
         metadata = await self.stream_manager.get_stream_metadata(message_id)
         if metadata is not None:
             link_current_span(metadata.metadata, message_id=message_id)
+            if "_execution_id" in metadata.metadata:
+                # The in-memory store returns its own object; never mutate it.
+                public = metadata.metadata.copy()
+                del public["_execution_id"]
+                return metadata.model_copy(update={"metadata": public})
         return metadata
