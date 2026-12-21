@@ -113,6 +113,9 @@ navigation:
           - page: Atlas Cloud
             slug: providers/atlascloud
             path: ./docs/pages/providers/atlascloud.mdx
+          - page: Hopscotch
+            slug: providers/hopscotch
+            path: ./docs/pages/providers/hopscotch.mdx
       - section: Integrations
         skip-slug: true
         contents:

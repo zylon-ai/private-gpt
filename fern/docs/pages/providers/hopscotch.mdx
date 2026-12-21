@@ -1,0 +1,113 @@
+---
+title: "Hopscotch"
+description: "Configure PrivateGPT with Hopscotch for OpenAI-compatible chat and embedding models from many providers."
+---
+
+[Hopscotch](https://hopscotchlabs.ai) is an OpenAI-compatible LLM router at `https://api.hopscotchlabs.ai/v1`. One API key reaches chat and embedding models from many providers. Each model ID names the provider that serves it, and the request goes to that provider. PrivateGPT can use it through the existing OpenAI-compatible integration, for both chat and embeddings. It does not require a new PrivateGPT backend.
+
+## Capabilities with PrivateGPT
+
+| Capability | Status |
+|---|---|
+| Model discovery (`/v1/models`) | ✅ |
+| Tokenizer endpoint (`/tokenize`) | ❌ |
+| Embeddings (`/v1/embeddings`) | ✅ declare one model in a profile |
+| Tool / function calling | ✅ model-dependent |
+| Streaming | ✅ |
+
+---
+
+## Setup
+
+<Steps>
+  <Step title="Create a key and choose models">
+    1. Sign up at [hopscotchlabs.ai](https://hopscotchlabs.ai) and create an API key at [platform.hopscotchlabs.ai/keys](https://platform.hopscotchlabs.ai/keys).
+    2. Set `HOPSCOTCH_API_KEY` in your environment or `.env` file. Keep the secret out of committed files.
+
+    ```bash
+    export HOPSCOTCH_API_KEY="your-hopscotch-api-key"
+    ```
+
+    3. List the models your key can use and pick the exact ID of a chat model and an embedding model:
+
+    ```bash
+    curl https://api.hopscotchlabs.ai/v1/models \
+      -H "Authorization: Bearer $HOPSCOTCH_API_KEY"
+    ```
+
+    ```bash
+    export HOPSCOTCH_MODEL="google-aistudio/gemini-4-neon"
+    ```
+
+    Model IDs name the serving provider, for example `google-aistudio/gemini-4-neon` or `cohere/embed-english-v3.0`. A bare ID such as `gemini-4-neon` is rejected with `400 model_id_not_pinned`. See the [Hopscotch integration docs](https://docs.hopscotchlabs.ai/integrations/overview) for the API reference.
+  </Step>
+
+  <Step title="Declare the embedding model">
+    Hopscotch lists embedding models with different vector sizes, and the vector store uses a single size. Turn off embedding auto-discovery and declare the one model you want in a profile, for example `settings-hopscotch.yaml` next to `settings.yaml`:
+
+    ```yaml
+    # settings-hopscotch.yaml
+    embedding:
+      default_model: cohere/embed-english-v3.0
+      auto_discover_models: false
+
+    vectorstore:
+      embed_dim: 1024
+
+    models:
+      - name: cohere/embed-english-v3.0
+        type: embedding
+        mode: openai
+        context_window: 512
+    ```
+
+    `embed_dim` must match the model: `cohere/embed-english-v3.0` and `deepinfra/bge-m3` return 1024 dimensions. Changing the embedding model later means re-ingesting your documents.
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=https://api.hopscotchlabs.ai/v1 \
+          OPENAI_API_KEY="$HOPSCOTCH_API_KEY" \
+          PGPT_LLM_DEFAULT="$HOPSCOTCH_MODEL" \
+          PGPT_PROFILES=hopscotch \
+          private-gpt serve
+        ```
+      </Tab>
+      <Tab title="Docker">
+        ```bash
+        docker run -p 8080:8080 \
+          -v "$PWD/settings-hopscotch.yaml:/home/worker/app/settings-hopscotch.yaml:ro" \
+          -e OPENAI_API_BASE=https://api.hopscotchlabs.ai/v1 \
+          -e OPENAI_API_KEY="$HOPSCOTCH_API_KEY" \
+          -e PGPT_LLM_DEFAULT="$HOPSCOTCH_MODEL" \
+          -e PGPT_PROFILES=hopscotch \
+          zylonai/private-gpt:latest
+        ```
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=https://api.hopscotchlabs.ai/v1 \
+          OPENAI_API_KEY="$HOPSCOTCH_API_KEY" \
+          PGPT_LLM_DEFAULT="$HOPSCOTCH_MODEL" \
+          PGPT_PROFILES=hopscotch \
+          uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+
+    Follow the corresponding [installation guide](/installation/package) first, including PrivateGPT's other required services.
+  </Step>
+</Steps>
+
+---
+
+## Notes
+
+- Use the model ID returned by `/v1/models` unchanged, including the provider prefix.
+- PrivateGPT sends `reasoning_effort` on every request to an OpenAI-compatible API (`none` unless thinking is on). `google-aistudio/gemini-4-neon` accepts it; check another model with a short request before making it the default.
+- Hopscotch does not expose `/tokenize` and `/v1/models` does not report a context length that PrivateGPT reads, so discovered models use PrivateGPT's default context window. Set `context_window` in a profile when you need a different value.
+- Set `sampling_params.max_new_tokens` for each model you declare. Reasoning models can spend a small output budget on reasoning and return an empty answer.
+- Tools, reasoning and image input depend on the selected model.
+- With this setup, document chunks go to the embedding provider at ingest time, and retrieved excerpts go to the chat provider at query time.
