@@ -127,8 +127,8 @@ class RedisStreamService(StreamService):
         status: StreamStatus,
         error_message: str | None = None,
         metadata: dict[str, Any] | None = None,
-    ) -> None:
-        """Update stream status and metadata."""
+    ) -> bool:
+        """Return whether the update won. Terminal states are immutable."""
         status_key = self._get_status_key(correlation_id)
 
         now = datetime.now(UTC)
@@ -157,8 +157,25 @@ class RedisStreamService(StreamService):
 
             updates["metadata"] = await asyncio.to_thread(process_metadata)
 
-        await self._client.hset(status_key, mapping=updates)  # type: ignore
-        await self._client.expire(status_key, self._config.expiry_seconds)
+        # Another API can cancel while the relay drains the broker. Check
+        # and update in one operation so EOF cannot turn cancellation into
+        # success, nor can a late update recreate a deleted status hash.
+        changed = await cast(Any, self._client.eval)(
+            """
+            local status = redis.call('hget', KEYS[1], 'status')
+            if status ~= 'pending' and status ~= 'processing' then
+                return 0
+            end
+            redis.call('hset', KEYS[1], unpack(ARGV, 2))
+            redis.call('expire', KEYS[1], ARGV[1])
+            return 1
+            """,
+            1,
+            status_key,
+            self._config.expiry_seconds,
+            *(item for pair in updates.items() for item in pair),
+        )
+        return bool(changed)
 
     async def get_stream_metadata(self, correlation_id: str) -> StreamMetadata | None:
         """Get stream metadata by correlation ID."""

@@ -66,8 +66,8 @@ class InMemoryStreamService(StreamService):
         status: StreamStatus,
         error_message: str | None = None,
         metadata: dict[str, Any] | None = None,
-    ) -> None:
-        """Update stream status and metadata."""
+    ) -> bool:
+        """Return whether the update won. Terminal states are immutable."""
         async with self._lock:
             if correlation_id not in self._metadata:
                 raise ValueError(
@@ -75,6 +75,11 @@ class InMemoryStreamService(StreamService):
                 )
 
             stream_meta = self._metadata[correlation_id]
+            if stream_meta.status not in (
+                StreamStatus.PENDING,
+                StreamStatus.PROCESSING,
+            ):
+                return False
             stream_meta.status = status
             stream_meta.updated_at = datetime.now(UTC)
 
@@ -95,6 +100,7 @@ class InMemoryStreamService(StreamService):
             # finished stream may receive no further events.
             for waiter in list(self._waiters.get(correlation_id, set())):
                 waiter.set()
+            return True
 
     async def get_stream_metadata(self, correlation_id: str) -> StreamMetadata | None:
         """Get stream metadata by correlation ID."""

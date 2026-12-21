@@ -32,8 +32,8 @@ class StreamService(ABC):
         status: StreamStatus,
         error_message: str | None = None,
         metadata: dict[str, Any] | None = None,
-    ) -> None:
-        """Update stream status and metadata."""
+    ) -> bool:
+        """Return whether the update won. Terminal states are immutable."""
         pass
 
     @abstractmethod
