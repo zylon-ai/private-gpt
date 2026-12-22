@@ -45,14 +45,32 @@ def _load_openai_base() -> type[Any]:
         ) from e
 
 
-if not TYPE_CHECKING:
+if TYPE_CHECKING:
+    from openai import AsyncOpenAI
+else:
     OpenAIBase = _load_openai_base()
+    # a dependency of llama_index.llms.openai, loaded with it
+    AsyncOpenAI = importlib.import_module("openai").AsyncOpenAI
 
 _CUSTOM_REASONING_EFFORT_MAPPING = {
     ReasoningEffort.NONE: "none",
     ReasoningEffort.MAX: "xhigh",
     ReasoningEffort.XHIGH: "xhigh",
 }
+
+
+class _SharedAsyncOpenAI(AsyncOpenAI):
+    """An ``AsyncOpenAI`` that leaving an ``async with`` block does not close.
+
+    With ``reuse_client=False`` llama_index wraps every non-streaming call in
+    ``async with aclient``, which closes the client when the call ends. The
+    client is cached and shared (``PatchedOpenAILLM._get_aclient``), so that
+    broke concurrent calls and every later one with "Cannot send a request, as
+    the client has been closed".
+    """
+
+    async def __aexit__(self, *args: Any) -> None:
+        return None
 
 
 class PatchedOpenAILLM(StructuredChatMixin, OpenAIBase):  # type: ignore[misc]
@@ -76,8 +94,8 @@ class PatchedOpenAILLM(StructuredChatMixin, OpenAIBase):  # type: ignore[misc]
             "_aclients_by_loop", weakref.WeakKeyDictionary()
         )
         client = clients.get(loop)
-        if client is None:
-            client = super()._get_aclient()
+        if client is None or client.is_closed():
+            client = _SharedAsyncOpenAI(**self._get_credential_kwargs(is_async=True))
             clients[loop] = client
         return client
 
