@@ -12,6 +12,7 @@ from llama_index.core.base.llms.types import (
     ToolCallBlock,
 )
 
+from private_gpt.components.llm.custom.strict_schema import to_openai_schema
 from private_gpt.components.llm.custom.structured_mixin import StructuredChatMixin
 from private_gpt.components.llm.models import ReasoningEffort
 from private_gpt.events.models import StopReasonEnum
@@ -73,11 +74,12 @@ class PatchedOpenAIResponsesLLM(StructuredChatMixin, OpenAIResponsesBase):  # ty
             return {"type": "json_object"}
 
         if structured_outputs.json_schema:
+            schema, strict = to_openai_schema(structured_outputs.json_schema)
             return {
                 "type": "json_schema",
                 "name": "response",
-                "strict": True,
-                "schema": structured_outputs.json_schema,
+                "strict": strict,
+                "schema": schema,
             }
 
         return {"type": "json_object"}

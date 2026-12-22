@@ -16,6 +16,7 @@ from llama_index.core.base.llms.types import (
 from llama_index.core.llms.llm import ToolSelection
 from llama_index.llms.openai.utils import O1_MODELS  # ty:ignore[unresolved-import]
 
+from private_gpt.components.llm.custom.strict_schema import to_openai_schema
 from private_gpt.components.llm.custom.structured_mixin import StructuredChatMixin
 from private_gpt.components.llm.models import ReasoningEffort
 from private_gpt.components.model_discovery.url_utils import is_openai_api_base
@@ -113,12 +114,13 @@ class PatchedOpenAILLM(StructuredChatMixin, OpenAIBase):  # type: ignore[misc]
             return {"type": "json_object"}
 
         if structured_outputs.json_schema:
+            schema, strict = to_openai_schema(structured_outputs.json_schema)
             return {
                 "type": "json_schema",
                 "json_schema": {
                     "name": "response",
-                    "strict": True,
-                    "schema": structured_outputs.json_schema,
+                    "strict": strict,
+                    "schema": schema,
                 },
             }
 
