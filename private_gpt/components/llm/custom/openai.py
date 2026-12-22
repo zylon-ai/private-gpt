@@ -16,6 +16,7 @@ from llama_index.core.base.llms.types import (
 from llama_index.core.llms.llm import ToolSelection
 from llama_index.llms.openai.utils import O1_MODELS  # ty:ignore[unresolved-import]
 
+from private_gpt.components.llm.custom.image_support_mixin import ImageSupportMixin
 from private_gpt.components.llm.custom.strict_schema import to_openai_schema
 from private_gpt.components.llm.custom.structured_mixin import StructuredChatMixin
 from private_gpt.components.llm.models import ReasoningEffort
@@ -74,7 +75,7 @@ class _SharedAsyncOpenAI(AsyncOpenAI):
         return None
 
 
-class PatchedOpenAILLM(StructuredChatMixin, OpenAIBase):  # type: ignore[misc]
+class PatchedOpenAILLM(ImageSupportMixin, StructuredChatMixin, OpenAIBase):  # type: ignore[misc]
     """Patched OpenAI LLM with fixes over the base llama_index implementation."""
 
     def _get_aclient(self) -> Any:

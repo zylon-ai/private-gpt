@@ -40,6 +40,7 @@ class OpenAILikeResponsesFactory(LLMFactory):
             LLM,
             PatchedOpenAILikeResponsesLLM(
                 model=model_config.name,
+                support_image=model_config.support_image,
                 api_key=self.openai_settings.api_key or "default",
                 api_base=self.openai_settings.api_base,
                 temperature=model_config.sampling_params.temperature,

@@ -12,6 +12,7 @@ from llama_index.core.base.llms.types import (
     ToolCallBlock,
 )
 
+from private_gpt.components.llm.custom.image_support_mixin import ImageSupportMixin
 from private_gpt.components.llm.custom.strict_schema import to_openai_schema
 from private_gpt.components.llm.custom.structured_mixin import StructuredChatMixin
 from private_gpt.components.llm.models import ReasoningEffort
@@ -56,7 +57,9 @@ _RESPONSES_REASONING_EFFORT_MAP = {
 }
 
 
-class PatchedOpenAIResponsesLLM(StructuredChatMixin, OpenAIResponsesBase):  # type: ignore[misc]
+class PatchedOpenAIResponsesLLM(
+    ImageSupportMixin, StructuredChatMixin, OpenAIResponsesBase
+):  # type: ignore[misc]
     """Patched OpenAI Responses LLM.
 
     Adds reasoning, tools, and structured-output support.

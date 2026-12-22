@@ -40,6 +40,7 @@ class OpenAICompletionsFactory(LLMFactory):
                 api_base=self.openai_settings.api_base or "https://api.openai.com/v1",
                 api_key=self.openai_settings.api_key,
                 model=model_config.name,
+                support_image=model_config.support_image,
             ),
         )
 

@@ -26,6 +26,7 @@ class OpenAIResponsesFactory(OpenAIResponsesLLMLoader, LLMFactory):
             LLM,
             PatchedOpenAIResponsesLLM(
                 model=model_config.name,
+                support_image=model_config.support_image,
                 api_key=self.openai_settings.api_key,
                 api_base=self.openai_settings.api_base or "https://api.openai.com/v1",
             ),

@@ -1,7 +1,10 @@
 import importlib
 from typing import TYPE_CHECKING, Any, cast
 
+from private_gpt.components.llm.custom.image_support_mixin import with_image_support
+
 if TYPE_CHECKING:
+    from llama_index.core.llms import LLMMetadata
     from llama_index.llms.openai_like import (  # type: ignore[import-not-found,import-untyped]  # ty:ignore[unresolved-import]
         OpenAILike as OpenAILikeBase,
     )
@@ -46,3 +49,8 @@ class PatchedOpenAILikeLLM(  # ty: ignore[inconsistent-mro]
     (is_chat_model, api_version, etc.) take precedence while all method patches
     from PatchedOpenAILLM are inherited unchanged.
     """
+
+    @property
+    def metadata(self) -> "LLMMetadata":
+        # The llama_index base comes first and has its own ``metadata``.
+        return with_image_support(super().metadata, self.support_image)

@@ -47,6 +47,7 @@ class OpenAILikeCompletionsFactory(LLMFactory):
             api_base=self.openai_settings.api_base,
             api_key=self.openai_settings.api_key or "default",
             model=model_config.name,
+            support_image=model_config.support_image,
             is_chat_model=True,
             api_version="",
             temperature=model_config.sampling_params.temperature,
