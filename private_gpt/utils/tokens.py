@@ -132,7 +132,22 @@ async def estimate_token_count(
         else:
             return messages_to_prompt(chat_history)
 
-    prompt: str | list[int] = await asyncio.to_thread(to_prompt_or_token_ids)
+    def plain_text() -> str:
+        # API-backed models (OpenAI-compatible providers) apply their chat
+        # template on the server; a local tokenizer such as tiktoken (or the
+        # estimator built on it) cannot render one, so count the messages and
+        # tool specs as plain text instead of failing the request.
+        text = messages_to_history_str(chat_history)
+        li_tools = get_tools()
+        if li_tools:
+            text += "\n" + "\n".join(str(tool.metadata) for tool in li_tools)
+        return text
+
+    prompt: str | list[int]
+    try:
+        prompt = await asyncio.to_thread(to_prompt_or_token_ids)
+    except NotImplementedError:
+        prompt = plain_text()
     if isinstance(prompt, list):
         return len(prompt)
 
