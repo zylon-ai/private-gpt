@@ -1,0 +1,97 @@
+---
+title: "Sidehop"
+description: "Configure PrivateGPT with Sidehop for DeepSeek, Kimi, GLM, Qwen, MiniMax and uncensored chat models through one OpenAI-compatible base URL, with a separate local embeddings server."
+---
+
+[Sidehop](https://sidehop.com) is a pay-as-you-go, OpenAI-compatible API for open-weight and uncensored models (DeepSeek, Kimi, GLM, Qwen, MiniMax, Gemma, gpt-oss and others) at `https://api.sidehop.com/v1`. PrivateGPT can use it through the existing OpenAI-compatible integration.
+
+Sidehop serves chat models and its catalog has no embedding models. This setup sends chat requests to Sidehop and keeps embeddings on your existing embedding setup, for example a local [Ollama](/providers/ollama) server. It does not require a new PrivateGPT backend.
+
+## Setup
+
+<Steps>
+  <Step title="Create a key and choose a chat model">
+    1. Sign up at [sidehop.com](https://sidehop.com/signup/) and create an API key on the [API keys page](https://sidehop.com/dashboard/keys/).
+    2. Set `SIDEHOP_API_KEY` in your environment or `.env` file. Keep the secret out of committed files.
+
+    ```bash
+    export SIDEHOP_API_KEY="your-sidehop-api-key"
+    ```
+
+    3. List the public model catalog and pick the exact ID of a chat model from the response:
+
+    ```bash
+    curl https://api.sidehop.com/v1/models
+    ```
+
+    ```bash
+    export SIDEHOP_MODEL="glm-5.3"
+    ```
+
+    Model IDs have no lab prefix, for example `glm-5.3` or `deepseek-v4.1-flash`. The catalog changes over time, so check it before pinning an ID. Prices are on the [models page](https://sidehop.com/models/), and the API reference is in the [Sidehop docs](https://sidehop.com/docs/).
+  </Step>
+
+  <Step title="Start a local embeddings server">
+    Skip this step if you already have an embeddings server. Otherwise, start Ollama and pull the embeddings model:
+
+    ```bash
+    ollama pull mxbai-embed-large
+    ```
+
+    These examples use Ollama's OpenAI-compatible API at `http://localhost:11434/v1`, with the separate placeholder key `ollama`.
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=https://api.sidehop.com/v1 \
+          OPENAI_API_KEY="$SIDEHOP_API_KEY" \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT="$SIDEHOP_MODEL" \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          private-gpt serve
+        ```
+      </Tab>
+      <Tab title="Docker">
+        ```bash
+        docker run -p 8080:8080 \
+          -e OPENAI_API_BASE=https://api.sidehop.com/v1 \
+          -e OPENAI_API_KEY="$SIDEHOP_API_KEY" \
+          -e OPENAI_EMBEDDING_API_BASE=http://host.docker.internal:11434/v1 \
+          -e OPENAI_EMBEDDING_API_KEY=ollama \
+          -e PGPT_LLM_DEFAULT="$SIDEHOP_MODEL" \
+          -e PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          zylonai/private-gpt:latest
+        ```
+
+        `host.docker.internal` is provided by Docker Desktop. On Linux Docker Engine, add `--add-host=host.docker.internal:host-gateway`. Ollama must listen on an address reachable from the container.
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=https://api.sidehop.com/v1 \
+          OPENAI_API_KEY="$SIDEHOP_API_KEY" \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT="$SIDEHOP_MODEL" \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+
+    Follow the corresponding [installation guide](/installation/package) first, including PrivateGPT's other required services.
+  </Step>
+</Steps>
+
+## Model limits and capabilities
+
+- Use the model ID returned by `/v1/models` unchanged.
+- `/v1/models` returns `context_length` for each model, so PrivateGPT sets the context window from discovery.
+- PrivateGPT treats every discovered model as tool-capable. Pick a model whose `capabilities.tool_calls` is `true` in `/v1/models`, for example `glm-5.3`, `deepseek-v4.1-flash`, `kimi-k3.1-pro`, `minimax-m3.1-flash`, `gpt-oss-120b`, or the uncensored `deepseek-v4.1-flash-uncensored`, `glm-5.3-flash-uncensored` and `kimi-k3.1-pro-abliterated`.
+- `venice-uncensored-1.2`, `venice-uncensored-role-play` and `gemma-4-26b-a4b-uncensored` have no tool calling.
+- Not every catalog entry is a chat model: `jev-1.14` is served on `/v1/decisions`, not chat completions. Choose a chat model for `PGPT_LLM_DEFAULT`.
+- The catalog does not list image input for its models. Send text only.
+- Model discovery has a short timeout. If the catalog request is slow and PrivateGPT cannot find the default model at startup, start it again.
+- The examples keep embeddings on a separate server. Retrieved document excerpts included in a chat prompt are still sent to the hosted API.

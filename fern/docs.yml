@@ -113,6 +113,9 @@ navigation:
           - page: Atlas Cloud
             slug: providers/atlascloud
             path: ./docs/pages/providers/atlascloud.mdx
+          - page: Sidehop
+            slug: providers/sidehop
+            path: ./docs/pages/providers/sidehop.mdx
       - section: Integrations
         skip-slug: true
         contents:
