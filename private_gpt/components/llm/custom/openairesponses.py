@@ -12,6 +12,8 @@ from llama_index.core.base.llms.types import (
     ToolCallBlock,
 )
 
+from private_gpt.components.llm.custom.image_support_mixin import ImageSupportMixin
+from private_gpt.components.llm.custom.strict_schema import to_openai_schema
 from private_gpt.components.llm.custom.structured_mixin import StructuredChatMixin
 from private_gpt.components.llm.models import ReasoningEffort
 from private_gpt.events.models import StopReasonEnum
@@ -55,7 +57,9 @@ _RESPONSES_REASONING_EFFORT_MAP = {
 }
 
 
-class PatchedOpenAIResponsesLLM(StructuredChatMixin, OpenAIResponsesBase):  # type: ignore[misc]
+class PatchedOpenAIResponsesLLM(
+    ImageSupportMixin, StructuredChatMixin, OpenAIResponsesBase
+):  # type: ignore[misc]
     """Patched OpenAI Responses LLM.
 
     Adds reasoning, tools, and structured-output support.
@@ -73,11 +77,12 @@ class PatchedOpenAIResponsesLLM(StructuredChatMixin, OpenAIResponsesBase):  # ty
             return {"type": "json_object"}
 
         if structured_outputs.json_schema:
+            schema, strict = to_openai_schema(structured_outputs.json_schema)
             return {
                 "type": "json_schema",
                 "name": "response",
-                "strict": True,
-                "schema": structured_outputs.json_schema,
+                "strict": strict,
+                "schema": schema,
             }
 
         return {"type": "json_object"}

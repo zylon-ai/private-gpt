@@ -204,9 +204,14 @@ class LocalIngestionScheduler(BaseIngestionScheduler):
         )
         from llama_index.core import StorageContext, load_index_from_storage
 
+        from private_gpt.components.node_store.patched_document_store import (
+            PatchedKVDocumentStore,
+        )
+
         index = load_index_from_storage(
             index_id=vector_artifact_index.index_id(),
             storage_context=StorageContext.from_defaults(
+                docstore=PatchedKVDocumentStore(),
                 vector_store=self._ingest_service.vector_store_component.vector_store(
                     ingest_body.collection
                 ),
@@ -362,9 +367,14 @@ class CeleryIngestionScheduler(BaseIngestionScheduler):
         )
         from llama_index.core import StorageContext, load_index_from_storage
 
+        from private_gpt.components.node_store.patched_document_store import (
+            PatchedKVDocumentStore,
+        )
+
         index = load_index_from_storage(
             index_id=vector_artifact_index.index_id(),
             storage_context=StorageContext.from_defaults(
+                docstore=PatchedKVDocumentStore(),
                 vector_store=self._ingest_service.vector_store_component.vector_store(
                     ingest_body.collection
                 ),

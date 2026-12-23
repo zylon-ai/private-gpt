@@ -4,6 +4,7 @@ import json
 import logging
 import weakref
 from collections.abc import Sequence
+from types import TracebackType
 from typing import TYPE_CHECKING, Any, cast
 
 from llama_index.core.base.llms.types import (
@@ -16,6 +17,8 @@ from llama_index.core.base.llms.types import (
 from llama_index.core.llms.llm import ToolSelection
 from llama_index.llms.openai.utils import O1_MODELS  # ty:ignore[unresolved-import]
 
+from private_gpt.components.llm.custom.image_support_mixin import ImageSupportMixin
+from private_gpt.components.llm.custom.strict_schema import to_openai_schema
 from private_gpt.components.llm.custom.structured_mixin import StructuredChatMixin
 from private_gpt.components.llm.models import ReasoningEffort
 from private_gpt.components.model_discovery.url_utils import is_openai_api_base
@@ -45,8 +48,12 @@ def _load_openai_base() -> type[Any]:
         ) from e
 
 
-if not TYPE_CHECKING:
+if TYPE_CHECKING:
+    from openai import AsyncOpenAI
+else:
     OpenAIBase = _load_openai_base()
+    # a dependency of llama_index.llms.openai, loaded with it
+    AsyncOpenAI = importlib.import_module("openai").AsyncOpenAI
 
 _CUSTOM_REASONING_EFFORT_MAPPING = {
     ReasoningEffort.NONE: "none",
@@ -55,7 +62,26 @@ _CUSTOM_REASONING_EFFORT_MAPPING = {
 }
 
 
-class PatchedOpenAILLM(StructuredChatMixin, OpenAIBase):  # type: ignore[misc]
+class _SharedAsyncOpenAI(AsyncOpenAI):
+    """An ``AsyncOpenAI`` that leaving an ``async with`` block does not close.
+
+    With ``reuse_client=False`` llama_index wraps every non-streaming call in
+    ``async with aclient``, which closes the client when the call ends. The
+    client is cached and shared (``PatchedOpenAILLM._get_aclient``), so that
+    broke concurrent calls and every later one with "Cannot send a request, as
+    the client has been closed".
+    """
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        return None
+
+
+class PatchedOpenAILLM(ImageSupportMixin, StructuredChatMixin, OpenAIBase):  # type: ignore[misc]
     """Patched OpenAI LLM with fixes over the base llama_index implementation."""
 
     def _get_aclient(self) -> Any:
@@ -76,8 +102,8 @@ class PatchedOpenAILLM(StructuredChatMixin, OpenAIBase):  # type: ignore[misc]
             "_aclients_by_loop", weakref.WeakKeyDictionary()
         )
         client = clients.get(loop)
-        if client is None:
-            client = super()._get_aclient()
+        if client is None or client.is_closed():
+            client = _SharedAsyncOpenAI(**self._get_credential_kwargs(is_async=True))
             clients[loop] = client
         return client
 
@@ -95,12 +121,13 @@ class PatchedOpenAILLM(StructuredChatMixin, OpenAIBase):  # type: ignore[misc]
             return {"type": "json_object"}
 
         if structured_outputs.json_schema:
+            schema, strict = to_openai_schema(structured_outputs.json_schema)
             return {
                 "type": "json_schema",
                 "json_schema": {
                     "name": "response",
-                    "strict": True,
-                    "schema": structured_outputs.json_schema,
+                    "strict": strict,
+                    "schema": schema,
                 },
             }
 
@@ -141,13 +168,22 @@ class PatchedOpenAILLM(StructuredChatMixin, OpenAIBase):  # type: ignore[misc]
                                 ),
                             )
                         )
-                msg.additional_kwargs["tool_calls"] = openai_tool_calls
+                # Copy: the history keeps its ToolSelection objects. Writing the
+                # OpenAI form back into msg.additional_kwargs changed the stored
+                # message, and the next tool round read ChoiceDeltaToolCall where
+                # it expects ToolSelection ("tool_id: Field required").
+                additional_kwargs = {
+                    **msg.additional_kwargs,
+                    "tool_calls": openai_tool_calls,
+                }
+            else:
+                additional_kwargs = msg.additional_kwargs
 
             normalized.append(
                 ChatMessage(
                     role=msg.role,
                     blocks=blocks,
-                    additional_kwargs=msg.additional_kwargs,
+                    additional_kwargs=additional_kwargs,
                 )
             )
         return normalized

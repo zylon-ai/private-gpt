@@ -55,3 +55,26 @@ async def test_estimate_token_count_uses_async_tokenizer_wrapper():
     assert count == 3
     assert tokenizer.async_calls == 1
     assert tokenizer.sync_calls == 0
+
+
+@pytest.mark.asyncio
+async def test_estimate_token_count_falls_back_when_template_cannot_render():
+    """API-backed models use tiktoken, which cannot render chat templates:
+    the estimate must count the plain messages instead of raising (it used to
+    fail TLDR condensation and the request's input-token estimate)."""
+    tokenizer = AsyncCapableTokenizer()
+    tokenizer_fn = get_async_tokenizer_fn(tokenizer)
+
+    def cannot_render(messages):
+        raise NotImplementedError(
+            "TikTokenTokenizer cannot render chat templates locally"
+        )
+
+    count = await estimate_token_count(
+        chat_history=[ChatMessage(role=MessageRole.USER, content="one two three")],
+        tokenizer_fn=tokenizer_fn,
+        message_to_input=cannot_render,
+    )
+
+    assert count > 0
+    assert tokenizer.async_calls == 1

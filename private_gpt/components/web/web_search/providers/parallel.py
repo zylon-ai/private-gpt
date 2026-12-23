@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from httpx2 import URL, Response
 
 _PARALLEL_MCP_URL = "https://mcp.parallel.ai/mcp"
+_HTTP_TIMEOUT_MARGIN = 5
 
 
 class ParallelSearchHit(BaseModel):
@@ -70,7 +71,9 @@ class ParallelSearchProvider(BaseWebSearchProvider):
         async with (
             ParallelMCPClient(
                 headers=headers,
-                timeout=self._settings.timeout,
+                # The deadline below ends the search. If an HTTP read timed out
+                # first, it would surface as an ExceptionGroup.
+                timeout=self._settings.timeout + _HTTP_TIMEOUT_MARGIN,
                 trust_env=self._network.proxy.enabled,
                 follow_redirects=False,
             ) as client,
