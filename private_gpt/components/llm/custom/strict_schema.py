@@ -41,9 +41,7 @@ def _strict_compatible(node: Any) -> bool:
 
 def _children(node: dict[str, Any]) -> list[Any]:
     """The subschemas of a schema node (not its plain values)."""
-    children: list[Any] = [
-        node[key] for key in ("items", "anyOf") if key in node
-    ]
+    children: list[Any] = [node[key] for key in ("items", "anyOf") if key in node]
     for key in ("properties", "$defs", "definitions"):
         if isinstance(node.get(key), dict):
             children.extend(node[key].values())

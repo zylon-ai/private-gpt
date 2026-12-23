@@ -4,6 +4,7 @@ import json
 import logging
 import weakref
 from collections.abc import Sequence
+from types import TracebackType
 from typing import TYPE_CHECKING, Any, cast
 
 from llama_index.core.base.llms.types import (
@@ -71,7 +72,12 @@ class _SharedAsyncOpenAI(AsyncOpenAI):
     the client has been closed".
     """
 
-    async def __aexit__(self, *args: Any) -> None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
         return None
 
 
