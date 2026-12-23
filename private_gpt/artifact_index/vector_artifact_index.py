@@ -20,6 +20,9 @@ from private_gpt.components.embedding.embedding_component import EmbeddingCompon
 from private_gpt.components.ingest.ingest_component import IngestComponent
 from private_gpt.components.ingest.parse_component import ParseComponent
 from private_gpt.components.node_store.node_store_component import NodeStoreComponent
+from private_gpt.components.node_store.patched_document_store import (
+    PatchedKVDocumentStore,
+)
 from private_gpt.components.vector_store.vector_store_component import (
     VectorStoreComponent,
 )
@@ -129,6 +132,7 @@ class VectorArtifactIndex(BaseArtifactIndex):
         index = load_index_from_storage(
             index_id=self.index_id(),
             storage_context=StorageContext.from_defaults(
+                docstore=PatchedKVDocumentStore(),
                 vector_store=self.vector_store_component.vector_store(self.collection),
                 index_store=self.node_store_component.index_store(self.collection),
             ),
