@@ -248,9 +248,14 @@ def store_vectors_task(body: IngestAsyncBody) -> Any:
 
     from llama_index.core import StorageContext, load_index_from_storage
 
+    from private_gpt.components.node_store.patched_document_store import (
+        PatchedKVDocumentStore,
+    )
+
     index = load_index_from_storage(
         index_id=vector_artifact_index.index_id(),
         storage_context=StorageContext.from_defaults(
+            docstore=PatchedKVDocumentStore(),
             vector_store=service.vector_store_component.vector_store(
                 body.ingest_body.collection
             ),
