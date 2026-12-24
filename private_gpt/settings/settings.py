@@ -1858,6 +1858,13 @@ class ParallelSearchSettings(BaseModel):
     timeout: int = Field(default=30, gt=0, description="Search timeout in seconds")
 
 
+class SerpApiSearchSettings(BaseModel):
+    api_key: str | None = Field(default=None, repr=False, description="SerpApi API key")
+    timeout: int = Field(
+        default=30, gt=0, description="Timeout in seconds for each SerpApi request"
+    )
+
+
 class WebSearchParams(BaseModel):
     max_timeout_seconds: int | None = Field(
         default=70, description="Maximum timeout to spend in webseach."
@@ -1911,7 +1918,7 @@ class WebSearchSettings(BaseModel):
         default=False,
         description="Flag indicating if the web search is enabled.",
     )
-    provider: Literal["brave", "mock", "parallel"] = Field(
+    provider: Literal["brave", "mock", "parallel", "serpapi"] = Field(
         default="brave",
         description="The web search provider to use.",
     )
@@ -2522,6 +2529,7 @@ class Settings(BaseModel):
     database_query: DatabaseQuerySettings
     brave: BraveSearchSettings
     parallel: ParallelSearchSettings = Field(default_factory=ParallelSearchSettings)
+    serpapi: SerpApiSearchSettings = Field(default_factory=SerpApiSearchSettings)
     skills: SkillSettings
     transformation: TransformationSettings
     semaphore: SemaphoreSettings
