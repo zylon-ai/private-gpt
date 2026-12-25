@@ -54,6 +54,7 @@ class ContextDevSearchProvider(BaseWebSearchProvider):
 
     async def validate(self) -> None:
         self._api_key()
+        self._proxy()
 
     async def make_query(
         self, query: str, num_links: int, **kwargs: Any

@@ -61,7 +61,7 @@ class WebSearchToolBuilder:
             # it would involve a cost (a call would have to be made).
             await validate_search()
 
-        processor = self.web_search_service.context_dev_processor
+        processor = await self.web_search_service.context_dev_processor()
         return ToolSpec.from_defaults(
             name=name,
             type=type,
@@ -87,7 +87,7 @@ class WebSearchToolBuilder:
 async def rebuild_web_search_tool(**kwargs: Any) -> ToolSpec:
     builder = get_global_injector().get(WebSearchToolBuilder)
     expected = kwargs.pop("context_dev_processor", None)
-    if expected != builder.web_search_service.context_dev_processor:
+    if expected != await builder.web_search_service.context_dev_processor():
         raise ValueError(
             "Context.dev search configuration mismatch between API and worker"
         )

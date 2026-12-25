@@ -64,10 +64,16 @@ class WebSearchService:
 
         logger.debug("WebSearchService initialized successfully")
 
-    @property
-    def context_dev_processor(self) -> str | None:
+    async def context_dev_processor(self) -> str | None:
         search = self._settings.web_search
-        return search.processor if search.provider == "context_dev" else None
+        if search.provider != "context_dev":
+            return None
+        try:
+            await self.validate()
+        except ValueError:
+            # A worker with valid credentials must not run a disabled API's search.
+            return "unavailable"
+        return search.processor
 
     async def search(
         self, query: str, model_id: str | None = None, **kwargs: Any

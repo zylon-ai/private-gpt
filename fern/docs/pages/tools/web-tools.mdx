@@ -54,7 +54,7 @@ web_fetch:
 
 ### Enable web search
 
-`web_search_v1` and `/v1/tools/web-search` require both web fetch and web search, plus a configured provider.
+`web_search_v1` and `/v1/tools/web-search` require `web_search.enabled: true` and a configured provider.
 
 ```yaml
 web_fetch:
@@ -75,7 +75,8 @@ brave:
 ```
 
 <Note>
-  `web_search` depends on web fetching, so `web_fetch.enabled` must also be `true`.
+  Enable Web Fetch for processors that scrape result pages, such as `best_links`.
+  The `simple_text` processor uses provider excerpts directly.
 </Note>
 
 ---
