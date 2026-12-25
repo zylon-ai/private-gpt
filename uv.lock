@@ -1317,16 +1317,15 @@ wheels = [
 
 [[package]]
 name = "ibm-db"
-version = "3.2.9"
+version = "3.4.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/6c/36/8cd1503b7f947293bb045ec86e6fa60a0bef3bacf1a601840ea65c4b78de/ibm_db-3.2.9.tar.gz", hash = "sha256:0ad6dc4575519a5563fd7f845fc6bc00d688020e1d3ae78d382e79183bc32b0b", size = 276595, upload-time = "2026-05-26T15:41:25.98Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/49/a6/1fc5f3e0f8142a4e7f19b87d22f070839f3d4ff980a5cf8bc426f6878217/ibm_db-3.4.0.tar.gz", hash = "sha256:447012fb6b7011a52098469cfb2bbe733dc0642849ec6baf9e93857299e2bc3a", size = 352197, upload-time = "2026-11-29T19:53:50.738Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e0/47/992fe2d1157963df678d94cc2573e4e292d6e29c2c47fb069a36f16e3c90/ibm_db-3.2.9-cp311-cp311-macosx_10_15_x86_64.whl", hash = "sha256:b72049768de33e0767e7ca4f5cf9c44812a6422c8a4e07bb07fd30c242f555b2", size = 24166574, upload-time = "2026-04-22T16:28:08.538Z" },
-    { url = "https://files.pythonhosted.org/packages/a6/27/628276aff846d1afa4680106ef7905916b12f32855c95540c638184203ec/ibm_db-3.2.9-cp311-cp311-macosx_14_0_arm64.whl", hash = "sha256:a002be22327f29e1f6cf48b7ee84843e6a257bb7a2f7d017caa6e731aaea4e5a", size = 20391417, upload-time = "2026-04-22T16:28:11.392Z" },
-    { url = "https://files.pythonhosted.org/packages/2c/a5/3adf8573468a18f3c82fc41c949326a500ee0335f0290e90b565722eacc0/ibm_db-3.2.9-cp311-cp311-manylinux2014_i686.manylinux_2_17_i686.whl", hash = "sha256:5831070fe9e6b2654668cfada10fb31a64e7555a7ef35e04e17ca831822df3bb", size = 40641529, upload-time = "2026-04-22T16:28:13.944Z" },
-    { url = "https://files.pythonhosted.org/packages/12/9d/9c0c4cf2eacfdfd5faf2f878ca1e2fdb02640a21f3defa2390c0d41c85cc/ibm_db-3.2.9-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:ec172bc1c61ac15cb98ebe1a2737689752b6565a2afa9c4442a09129f2ada963", size = 43987216, upload-time = "2026-04-22T16:28:17.083Z" },
-    { url = "https://files.pythonhosted.org/packages/05/c4/13723b51f6b560f44f146518e52b81c47e4a748d118e45f1ae3a5b496855/ibm_db-3.2.9-cp311-cp311-win32.whl", hash = "sha256:8aaefd0162f7c500af87b39593eeec126312cbebf6c4ff7c3051eeb9e8b7f47d", size = 24609273, upload-time = "2026-04-22T16:28:19.767Z" },
-    { url = "https://files.pythonhosted.org/packages/34/ef/b3dba8a536b8be36086c05f2d6903593aea7e9aef10c32bb7fabc7292660/ibm_db-3.2.9-cp311-cp311-win_amd64.whl", hash = "sha256:82517f76253ba3153aa8a43073cf9230a487974a660f3cf99bd4adda41910407", size = 28754305, upload-time = "2026-04-22T16:28:22.521Z" },
+    { url = "https://files.pythonhosted.org/packages/0e/72/1d3f66899d08f74d0675113ccdc6ae77028b7b1ea959ab4f099b7722188a/ibm_db-3.4.0-cp311-cp311-macosx_10_15_x86_64.whl", hash = "sha256:b89c1a9e7b65c73e2611d5641a088d91a2ad0e81ff281114da6bf378dc1fbbd8", size = 24217860, upload-time = "2026-11-29T19:52:33.721Z" },
+    { url = "https://files.pythonhosted.org/packages/96/72/c34320d68184e6a6e618046710f2a59f0e255577ebb6c1c1d37669a88fc3/ibm_db-3.4.0-cp311-cp311-macosx_14_0_arm64.whl", hash = "sha256:06b16d47a6024a6436bc96e9cf53df9c73de7f40e7aac8cd1bd3d3512a33a846", size = 20885698, upload-time = "2026-11-29T19:52:36.76Z" },
+    { url = "https://files.pythonhosted.org/packages/4d/15/061a2f7dfd07b522fe2dae0f50e1ff0f8b87e9636f37dafdfa4485b7123c/ibm_db-3.4.0-cp311-cp311-manylinux_2_34_x86_64.whl", hash = "sha256:58d3ea81b19364a6b233ba644dc34b9e8ca577b423b6c69e879afb04318f56c0", size = 48243262, upload-time = "2026-11-29T19:52:41.315Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/6f/7a3a76d855b262d1fffa4a2a4245040cba0c5567267eeea4470fe1f1a3f7/ibm_db-3.4.0-cp311-cp311-win32.whl", hash = "sha256:d52ba015ef57003fab41356f22bd2cda398e2cc070b807e711b0237ec9574371", size = 24623736, upload-time = "2026-11-29T19:52:44.088Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/5a/293937431e77d243766a36e18ab2d92a60583cd79f76e3bc3f00fd8fb696/ibm_db-3.4.0-cp311-cp311-win_amd64.whl", hash = "sha256:e3df69a70806eff1349e5df084ee3ec77456a8e124d5a001a9cc9a2ec90274d5", size = 28432542, upload-time = "2026-11-29T19:52:47.17Z" },
 ]
 
 [[package]]
