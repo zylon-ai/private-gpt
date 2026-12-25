@@ -7,6 +7,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SecretStr,
     field_validator,
     model_validator,
 )
@@ -1851,6 +1852,11 @@ class BraveSearchSettings(BaseModel):
     timeout: int = Field(default=30, description="Request timeout in seconds")
 
 
+class ContextDevSearchSettings(BaseModel):
+    api_key: SecretStr | None = Field(default=None, repr=False)
+    timeout: int = Field(default=30, gt=0, description="Search timeout in seconds")
+
+
 class ParallelSearchSettings(BaseModel):
     api_key: str | None = Field(
         default=None, repr=False, description="Optional Parallel API key"
@@ -1911,7 +1917,7 @@ class WebSearchSettings(BaseModel):
         default=False,
         description="Flag indicating if the web search is enabled.",
     )
-    provider: Literal["brave", "mock", "parallel"] = Field(
+    provider: Literal["brave", "mock", "parallel", "context_dev"] = Field(
         default="brave",
         description="The web search provider to use.",
     )
@@ -2521,6 +2527,9 @@ class Settings(BaseModel):
     web_search: WebSearchSettings
     database_query: DatabaseQuerySettings
     brave: BraveSearchSettings
+    context_dev: ContextDevSearchSettings = Field(
+        default_factory=ContextDevSearchSettings
+    )
     parallel: ParallelSearchSettings = Field(default_factory=ParallelSearchSettings)
     skills: SkillSettings
     transformation: TransformationSettings

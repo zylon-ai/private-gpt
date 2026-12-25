@@ -124,6 +124,12 @@ class WebSearchService:
             )
 
             self._provider = BraveSearchProvider(self._settings)
+        elif self._settings.web_search.provider == "context_dev":
+            from private_gpt.components.web.web_search.providers.context_dev import (
+                ContextDevSearchProvider,
+            )
+
+            self._provider = ContextDevSearchProvider(self._settings)
         elif self._settings.web_search.provider == "mock":
             from private_gpt.components.web.web_search.providers.mock import (
                 MockSearchProvider,
@@ -149,9 +155,10 @@ class WebSearchService:
                 CachedProvider,
             )
 
-            if self._settings.web_search.provider == "parallel":
+            provider = self._settings.web_search.provider
+            if provider in {"parallel", "context_dev"}:
                 self._provider = CachedProvider(
-                    self._provider, cache_dir=".cache/web_search/parallel"
+                    self._provider, cache_dir=f".cache/web_search/{provider}"
                 )
             else:
                 self._provider = CachedProvider(self._provider)
