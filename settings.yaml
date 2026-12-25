@@ -351,6 +351,10 @@ brave:
   api_key: ${PGPT_BRAVE_API_KEY:}
   rate_limit: ${PGPT_BRAVE_RATE_LIMIT:1}
 
+context_dev:
+  api_key: ${PGPT_CONTEXT_DEV_API_KEY:}
+  timeout: ${PGPT_CONTEXT_DEV_TIMEOUT:30}
+
 parallel:
   api_key: ${PGPT_PARALLEL_API_KEY:}
   timeout: ${PGPT_PARALLEL_TIMEOUT:30}

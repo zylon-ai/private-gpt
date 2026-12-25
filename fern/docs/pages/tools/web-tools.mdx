@@ -54,7 +54,7 @@ web_fetch:
 
 ### Enable web search
 
-`web_search_v1` and `/v1/tools/web-search` require both web fetch and web search, plus a configured provider.
+`web_search_v1` and `/v1/tools/web-search` require `web_search.enabled: true` and a configured provider.
 
 ```yaml
 web_fetch:
@@ -75,7 +75,8 @@ brave:
 ```
 
 <Note>
-  `web_search` depends on web fetching, so `web_fetch.enabled` must also be `true`.
+  Enable Web Fetch for processors that scrape result pages, such as `best_links`.
+  The `simple_text` processor uses provider excerpts directly.
 </Note>
 
 ---
@@ -105,6 +106,30 @@ With `simple_text`, the tool returns the provider's excerpts directly. To try
 it on your running server, send `{"query":"NASA Voyager interstellar mission"}`
 to `POST /v1/tools/web-search`, or enable **Web** in a Workbench chat.
 
+### Search with Context.dev
+
+Set `PGPT_CONTEXT_DEV_API_KEY` on the server and any Celery workers. Configure
+the same provider and processor on both. Searches send queries to Context.dev
+and charge the shared account for search and Highlights. Keep this provider
+disabled for private or offline workloads.
+
+Before enabling search, restrict access to trusted callers, limit requests
+at your gateway and enforce a budget for the shared account. Anyone who can
+call the endpoint can spend its credits.
+
+```yaml
+web_search:
+  enabled: true
+  provider: context_dev
+  processor: simple_text
+  num_links: 10
+```
+
+With `simple_text`, `POST /v1/tools/web-search` returns source links and
+query-matched passages without enabling Web Fetch. If a result has no
+Highlights, the tool uses its description. Each request asks for 10 to 100
+results and returns at most `num_links`.
+
 ### Settings
 
 | Setting | Description |
@@ -112,7 +137,7 @@ to `POST /v1/tools/web-search`, or enable **Web** in a Workbench chat.
 | `web_fetch.enabled` | Enables URL fetching and text extraction. |
 | `web_fetch.timeout_seconds` | Timeout for fetching a page. |
 | `web_search.enabled` | Enables web search. |
-| `web_search.provider` | Search provider. Built-in options are `brave`, `mock`, and `parallel`. |
+| `web_search.provider` | Search provider. Built-in options are `brave`, `context_dev`, `mock`, and `parallel`. |
 | `web_search.processor` | Post-processing strategy for results. |
 | `web_search.num_links` | Maximum number of fetched search results. |
 | `web_search.mode_quality` | Preset that controls the fast vs accurate parameter block. |
@@ -120,5 +145,7 @@ to `POST /v1/tools/web-search`, or enable **Web** in a Workbench chat.
 | `web_search.context_token` | Optional token budget used by the result processor. `0` disables the limit. |
 | `brave.api_key` | Brave Search API key. Required when using `provider: brave`. |
 | `brave.rate_limit` | Minimum seconds between Brave API requests. |
+| `context_dev.api_key` | Context.dev API key. Required for `provider: context_dev`. |
+| `context_dev.timeout` | Search timeout in seconds (default 30). |
 | `parallel.api_key` | Optional Parallel API key. |
 | `parallel.timeout` | Timeout in seconds for searching with Parallel. |

@@ -64,6 +64,17 @@ class WebSearchService:
 
         logger.debug("WebSearchService initialized successfully")
 
+    async def context_dev_processor(self) -> str | None:
+        search = self._settings.web_search
+        if search.provider != "context_dev":
+            return None
+        try:
+            await self.validate()
+        except ValueError:
+            # A worker with valid credentials must not run a disabled API's search.
+            return "unavailable"
+        return search.processor
+
     async def search(
         self, query: str, model_id: str | None = None, **kwargs: Any
     ) -> list[WebSearchResult]:
@@ -124,6 +135,12 @@ class WebSearchService:
             )
 
             self._provider = BraveSearchProvider(self._settings)
+        elif self._settings.web_search.provider == "context_dev":
+            from private_gpt.components.web.web_search.providers.context_dev import (
+                ContextDevSearchProvider,
+            )
+
+            self._provider = ContextDevSearchProvider(self._settings)
         elif self._settings.web_search.provider == "mock":
             from private_gpt.components.web.web_search.providers.mock import (
                 MockSearchProvider,
@@ -149,9 +166,10 @@ class WebSearchService:
                 CachedProvider,
             )
 
-            if self._settings.web_search.provider == "parallel":
+            provider = self._settings.web_search.provider
+            if provider in {"parallel", "context_dev"}:
                 self._provider = CachedProvider(
-                    self._provider, cache_dir=".cache/web_search/parallel"
+                    self._provider, cache_dir=f".cache/web_search/{provider}"
                 )
             else:
                 self._provider = CachedProvider(self._provider)
