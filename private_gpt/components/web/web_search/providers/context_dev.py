@@ -1,4 +1,5 @@
 import asyncio
+from fnmatch import fnmatchcase
 from typing import Any
 
 import httpx
@@ -33,6 +34,24 @@ class ContextDevSearchProvider(BaseWebSearchProvider):
             raise ValueError("Configure a valid Context.dev API key")
         return value
 
+    def _proxy(self) -> httpx.Proxy | None:
+        proxy = self._network.proxy
+        if not proxy.enabled:
+            return None
+        for pattern in (proxy.bypass or "").lower().split(","):
+            if fnmatchcase("api.context.dev", pattern.strip()):
+                return None
+        url = proxy.https_proxy or proxy.http_proxy
+        if url:
+            try:
+                auth = None
+                if proxy.username and proxy.password:
+                    auth = (proxy.username, proxy.password)
+                return httpx.Proxy(url, auth=auth)
+            except (httpx.InvalidURL, ValueError):
+                pass
+        raise ValueError("Configure a valid proxy for Context.dev search")
+
     async def validate(self) -> None:
         self._api_key()
 
@@ -51,12 +70,13 @@ class ContextDevSearchProvider(BaseWebSearchProvider):
             "index": {"id": "web", "highlights": {}},
             "limit": min(100, max(10, num_links)),
         }
+        proxy = self._proxy()
         error = "Context.dev search failed"
         try:
             async with (
                 asyncio.timeout(self._settings.timeout),
                 httpx.AsyncClient(
-                    trust_env=self._network.proxy.enabled, follow_redirects=False
+                    proxy=proxy, trust_env=False, follow_redirects=False
                 ) as client,
             ):
                 response = await client.post(

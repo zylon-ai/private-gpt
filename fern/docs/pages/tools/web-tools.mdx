@@ -107,14 +107,16 @@ to `POST /v1/tools/web-search`, or enable **Web** in a Workbench chat.
 
 ### Search with Context.dev
 
-Set `PGPT_CONTEXT_DEV_API_KEY` on the server and select `context_dev` to send
-search queries to Context.dev. Searches use API credits, including the cost
-of Highlights. Keep this provider disabled for private or offline workloads.
+Set `PGPT_CONTEXT_DEV_API_KEY` on the server and any Celery workers. Configure
+the same provider and processor on both. Searches send queries to Context.dev
+and charge the shared account for search and Highlights. Keep this provider
+disabled for private or offline workloads.
+
+Before enabling search, restrict access to trusted callers, limit requests
+at your gateway and enforce a budget for the shared account. Anyone who can
+call the endpoint can spend its credits.
 
 ```yaml
-web_fetch:
-  enabled: true
-
 web_search:
   enabled: true
   provider: context_dev
@@ -123,7 +125,7 @@ web_search:
 ```
 
 With `simple_text`, `POST /v1/tools/web-search` returns source links and
-query-matched passages without fetching each page. If a result has no
+query-matched passages without enabling Web Fetch. If a result has no
 Highlights, the tool uses its description. Each request asks for 10 to 100
 results and returns at most `num_links`.
 

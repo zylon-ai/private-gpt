@@ -64,6 +64,11 @@ class WebSearchService:
 
         logger.debug("WebSearchService initialized successfully")
 
+    @property
+    def context_dev_processor(self) -> str | None:
+        search = self._settings.web_search
+        return search.processor if search.provider == "context_dev" else None
+
     async def search(
         self, query: str, model_id: str | None = None, **kwargs: Any
     ) -> list[WebSearchResult]:

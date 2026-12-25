@@ -7,7 +7,7 @@ from tests.fixtures.mock_injector import MockInjector
 
 _SEARCH = "https://api.context.dev/v1/search"
 _SETTINGS = {
-    "web_fetch": {"enabled": True},
+    "web_fetch": {"enabled": False},
     "web_search": {
         "enabled": True,
         "provider": "context_dev",
