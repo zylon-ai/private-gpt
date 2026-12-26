@@ -83,6 +83,9 @@ navigation:
           - page: Rapid-MLX
             slug: providers/rapid-mlx
             path: ./docs/pages/providers/rapid-mlx.mdx
+          - page: dory2-metal
+            slug: providers/dory2-metal
+            path: ./docs/pages/providers/dory2-metal.mdx
           - page: DaoXE
             slug: providers/daoxe
             path: ./docs/pages/providers/daoxe.mdx
