@@ -1,0 +1,110 @@
+---
+title: "Flatkey"
+description: "Configure PrivateGPT with Flatkey for DeepSeek, Qwen, Kimi, GLM, MiniMax and Gemini chat models through one OpenAI-compatible base URL, with a separate embeddings server."
+---
+
+[Flatkey](https://flatkey.ai) is a hosted API gateway with an OpenAI-compatible endpoint at `https://router.flatkey.ai/v1`. One pay-as-you-go key covers chat models such as DeepSeek, Qwen, Kimi, GLM, MiniMax and Gemini. PrivateGPT uses it through the existing OpenAI-compatible integration.
+
+Flatkey does not serve embedding models. This setup sends chat requests to Flatkey and keeps embeddings on your own embeddings server, for example a local [Ollama](/providers/ollama) instance.
+
+## Capabilities with PrivateGPT
+
+| Capability | Status |
+|---|---|
+| Model discovery (`/v1/models`) | ✅ returns only the models your key can call |
+| Tokenizer endpoint (`/tokenize`) | ❌ |
+| Embeddings | ❌ use a separate embeddings server |
+| Tool / function calling | ✅ model-dependent |
+| Structured output (JSON schema) | ✅ model-dependent |
+| Streaming | ✅ |
+| Vision / image input | ✅ model-dependent |
+
+Tool calling, streaming and image input were checked against the live API with `deepseek-v4-1-flash-1214`, `kimi-k3`, `qwen4-max` and `gemini-4-hydrogen`. Some models, for example `glm-5.3` and `MiniMax-M4`, accept a JSON schema but do not follow it, so validate structured output.
+
+---
+
+## Setup
+
+<Steps>
+  <Step title="Create a key and pick a chat model">
+    1. Sign in to the [Flatkey console](https://console.flatkey.ai/keys) and create an API key.
+    2. Set `FLATKEY_API_KEY` in your environment or `.env` file. Keep the secret out of committed files.
+
+    ```bash
+    export FLATKEY_API_KEY="your-flatkey-api-key"
+    ```
+
+    3. List the model IDs your key can call and use one of them unchanged:
+
+    ```bash
+    curl https://router.flatkey.ai/v1/models \
+      -H "Authorization: Bearer $FLATKEY_API_KEY"
+    ```
+
+    The examples below use `deepseek-v4-1-flash-1214`, which reads text and images, calls tools and can answer without thinking first. See the [Flatkey docs](https://docs.flatkey.ai) for the API reference.
+  </Step>
+
+  <Step title="Start a local embeddings server">
+    Skip this step if you already have an embeddings server. Otherwise, start Ollama and pull an embeddings model:
+
+    ```bash
+    ollama pull mxbai-embed-large
+    ```
+
+    The examples below use Ollama's OpenAI-compatible API at `http://localhost:11434/v1` with the placeholder key `ollama`.
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=https://router.flatkey.ai/v1 \
+          OPENAI_API_KEY="$FLATKEY_API_KEY" \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT=deepseek-v4-1-flash-1214 \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          private-gpt serve
+        ```
+      </Tab>
+      <Tab title="Docker">
+        ```bash
+        docker run -p 8080:8080 \
+          -e OPENAI_API_BASE=https://router.flatkey.ai/v1 \
+          -e OPENAI_API_KEY="$FLATKEY_API_KEY" \
+          -e OPENAI_EMBEDDING_API_BASE=http://host.docker.internal:11434/v1 \
+          -e OPENAI_EMBEDDING_API_KEY=ollama \
+          -e PGPT_LLM_DEFAULT=deepseek-v4-1-flash-1214 \
+          -e PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          zylonai/private-gpt:latest
+        ```
+
+        `host.docker.internal` is provided by Docker Desktop. On Linux Docker Engine, add `--add-host=host.docker.internal:host-gateway`. Ollama must listen on an address reachable from the container.
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=https://router.flatkey.ai/v1 \
+          OPENAI_API_KEY="$FLATKEY_API_KEY" \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT=deepseek-v4-1-flash-1214 \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+
+    Follow the corresponding [installation guide](/installation/package) first, including PrivateGPT's other required services.
+  </Step>
+</Steps>
+
+---
+
+## Model limits and capabilities
+
+- **Context window:** `/v1/models` returns `context_length` for most chat models, so PrivateGPT can set the context window from discovery. For a model without it, set `context_window` in a [model profile](/configuration/advanced).
+- **Image and video models** are part of the same list. Choose a chat model for `PGPT_LLM_DEFAULT`. To shorten the list, turn on the model allowlist of your key in the Flatkey console.
+- **Text-only models:** discovery assumes that every model accepts images. `deepseek-v4-flash`, `deepseek-v4-pro` and `glm-5.2` do not. They return no error, so an answer about a picture can be made up. Set `support_image: 0` for them in a model profile.
+- **Thinking:** PrivateGPT sends `reasoning_effort: none` when a request does not turn thinking on. `glm-5.4` and `MiniMax-M4` reject that value with a 400 error. Request thinking with effort `low` or `high` for them, or use another model.
+- **Answer length:** thinking counts toward `max_tokens`, and PrivateGPT's default is 1024. Set a higher `max_tokens` in requests that turn thinking on.
+- **Embeddings stay on your server**, but document excerpts that PrivateGPT puts into a chat prompt are sent to Flatkey and the model services it uses.
