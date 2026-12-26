@@ -3,7 +3,7 @@ title: "Atlas Cloud"
 description: "Configure PrivateGPT with Atlas Cloud for OpenAI-compatible chat models and a separate local embeddings server."
 ---
 
-[Atlas Cloud](https://www.atlascloud.ai) is a hosted, OpenAI-compatible gateway for open and proprietary models at `https://api.atlascloud.ai/v1`. PrivateGPT can use it through the existing OpenAI-compatible integration.
+[Atlas Cloud](https://www.atlascloud.ai?utm_source=github&utm_medium=link&utm_campaign=private-gpt) is a hosted, OpenAI-compatible gateway for open and proprietary models at `https://api.atlascloud.ai/v1`. PrivateGPT can use it through the existing OpenAI-compatible integration.
 
 Atlas Cloud serves chat models and does not provide an embeddings endpoint. This setup sends chat requests to Atlas Cloud and keeps embeddings on your existing embedding setup, for example a local [Ollama](/providers/ollama) server. It does not require a new PrivateGPT backend.
 
@@ -11,7 +11,7 @@ Atlas Cloud serves chat models and does not provide an embeddings endpoint. This
 
 <Steps>
   <Step title="Create a key and choose a chat model">
-    1. Sign up at [atlascloud.ai](https://www.atlascloud.ai) and create an API key in the [console](https://console.atlascloud.ai/api-keys).
+    1. Sign up at [atlascloud.ai](https://www.atlascloud.ai?utm_source=github&utm_medium=link&utm_campaign=private-gpt) and create an API key in the [console](https://console.atlascloud.ai/api-keys?utm_source=github&utm_medium=link&utm_campaign=private-gpt).
     2. Set `ATLASCLOUD_API_KEY` in your environment or `.env` file. Keep the secret out of committed files.
 
     ```bash
@@ -28,7 +28,7 @@ Atlas Cloud serves chat models and does not provide an embeddings endpoint. This
     export ATLASCLOUD_MODEL="deepseek-ai/deepseek-v4-flash"
     ```
 
-    Model IDs include the lab prefix, for example `deepseek-ai/deepseek-v4-flash`. The catalog changes over time, so check it before pinning an ID. See the [Atlas Cloud docs](https://www.atlascloud.ai/docs) for the API reference.
+    Model IDs include the lab prefix, for example `deepseek-ai/deepseek-v4-flash`. The catalog changes over time, so check it before pinning an ID. See the [Atlas Cloud docs](https://www.atlascloud.ai/docs?utm_source=github&utm_medium=link&utm_campaign=private-gpt) for the API reference.
   </Step>
 
   <Step title="Start a local embeddings server">
