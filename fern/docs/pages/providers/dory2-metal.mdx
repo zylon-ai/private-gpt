@@ -1,0 +1,105 @@
+---
+title: "dory2-metal"
+description: "Run NVIDIA's Dory2.0-4B on the GPU of an Apple Silicon Mac."
+---
+
+[dory2-metal](https://github.com/maralski/dory2-metal) is a local server for one model, NVIDIA's Nemotron-Labs-Dory2.0-4B, on Macs with Apple Silicon. PrivateGPT connects to its OpenAI-compatible API.
+
+The model runs its middle layers one to four times for each token. You choose how often with the model name, so one running server covers quick and careful answers.
+
+## Capabilities with PrivateGPT
+
+| Capability | Status |
+|---|---|
+| Model discovery (`/v1/models`) | ✅ |
+| Tokenizer endpoint (`/tokenize`) | ❌ |
+| Embeddings | ❌ use a separate embeddings server |
+| Tool / function calling | ✅ |
+| Streaming | ✅ |
+| Vision / image input | ❌ |
+
+---
+
+## Setup
+
+<Steps>
+  <Step title="Install dory2-metal and download the model">
+    PrivateGPT needs dory2-metal 0.1.2 or newer. The model download is 8.2 GB, of which 4 GB stay on disk.
+
+    ```bash
+    brew install maralski/tap/dory2-metal
+    dory pull
+    ```
+  </Step>
+
+  <Step title="Start the local server">
+    ```bash
+    dory serve
+    ```
+
+    The API is available at `http://localhost:8427/v1`. No API key is needed.
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=http://localhost:8427/v1 private-gpt serve
+        ```
+      </Tab>
+      <Tab title="Docker">
+        ```bash
+        docker run -p 8080:8080 \
+          -e OPENAI_API_BASE=http://host.docker.internal:8427/v1 \
+          zylonai/private-gpt:latest
+        ```
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=http://localhost:8427/v1 uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+</Steps>
+
+<Note>
+  dory2-metal has no embeddings, which PrivateGPT needs to search documents. Run an embeddings server next to it, for example [Ollama](/providers/ollama) with `ollama pull mxbai-embed-large`, and set `OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1` when starting PrivateGPT. For Docker Desktop, use `http://host.docker.internal:11434/v1`.
+</Note>
+
+---
+
+## Choosing the number of loops
+
+PrivateGPT discovers these models. They are the same model and need no extra memory:
+
+| Model | Loops | Use it for |
+|---|---|---|
+| `dory2-4b-k1:latest` | 1 | quick answers, summaries |
+| `dory2-4b-k2:latest`, `dory2-4b-k3:latest` | 2, 3 | in between |
+| `dory2-4b:latest`, `dory2-4b-k4:latest` | 4 | tool calling and harder questions |
+
+The names end in `:latest` because PrivateGPT reads the server's Ollama-compatible model list.
+
+---
+
+## Advanced profile example
+
+For discovered models PrivateGPT assumes a context window of 128,000 tokens. Dory2.0-4B has 65,536, so set it in a profile if you work with long documents. dory2-metal does not expose `/tokenize`, so PrivateGPT logs a warning and falls back to estimating token counts.
+
+```yaml
+# settings-model.yaml
+llm:
+  default_model: dory2-4b
+
+models:
+  - name: dory2-4b
+    type: llm
+    mode: openai
+    prompt_style: chat
+    context_window: 65536
+    support_tools: true
+    support_reasoning: true
+```
+
+Save the file in your PrivateGPT settings folder, next to `settings.yaml` (see [Settings](/configuration/settings) for `PGPT_SETTINGS_FOLDER`), and set `PGPT_PROFILES=model` when starting PrivateGPT.
