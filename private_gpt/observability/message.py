@@ -228,7 +228,8 @@ def message_text(message: Mapping[str, Any] | None) -> str | None:
 def human_bytes(size: int) -> str:
     value = float(size)
     for unit in ("B", "KB", "MB"):
-        if value < 1024:
+        # Compare the rounded value, so 1023.6 KB reads 1 MB, not 1024 KB.
+        if round(value) < 1024:
             return f"{value:.0f} {unit}"
         value /= 1024
     return f"{value:.1f} GB"
