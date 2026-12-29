@@ -107,6 +107,7 @@ class PatchedQdrantVectorStore(QdrantVectorStore):
     _group_id: str | None = PrivateAttr()
     _group_id_field: str = PrivateAttr(DEFAULT_GROUP_ID_FIELD)
     _upload_parallel: int = PrivateAttr(1)
+    _search_params: models.SearchParams | None = PrivateAttr(None)
 
     def __init__(
         self,
@@ -168,6 +169,12 @@ class PatchedQdrantVectorStore(QdrantVectorStore):
         self._group_id_field = group_id_field or DEFAULT_GROUP_ID_FIELD
         if self._logical_multitenancy and not self._group_id:
             raise ValueError("group_id must be provided for logical multitenancy")
+
+        # Without a graph over the whole collection, Qdrant walks one of the group,
+        # which misses close points without an error, or all of them when the filter
+        # leaves out the point where it begins. An exact search compares every point
+        # that the filter matches.
+        self._search_params = models.SearchParams(exact=True) if hnsw_m == 0 else None
 
         # Init collection
         self._init_collection(
@@ -1153,6 +1160,7 @@ class PatchedQdrantVectorStore(QdrantVectorStore):
                 with_payload=with_payload,
                 with_vectors=with_vector,
                 score_threshold=score_threshold,
+                search_params=self._search_params,
             )
             return self.parse_to_query_result(response.points)
 
@@ -1308,6 +1316,7 @@ class PatchedQdrantVectorStore(QdrantVectorStore):
                 with_payload=with_payload,
                 with_vectors=with_vector,
                 score_threshold=score_threshold,
+                search_params=self._search_params,
             )
 
             return await self.aparse_to_query_result(response.points)

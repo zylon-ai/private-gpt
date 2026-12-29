@@ -1300,8 +1300,9 @@ class QdrantSettings(BaseModel):
     )
     hnsw_m: int = Field(
         0,
-        description="The number of neighbors to search. "
-        "It applies when `logical_multitenancy` is enabled. Default: `0`",
+        description="The number of neighbors of each point in a graph over the whole "
+        "collection. With `0` there is none, and each search compares every point that "
+        "its filter matches, so that it misses none. Default: `0`",
     )
     hnsw_payload_m: int = Field(
         16,
