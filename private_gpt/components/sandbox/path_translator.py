@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import posixpath
 import re
 from typing import TYPE_CHECKING
 
@@ -28,7 +29,14 @@ class PathTranslator:
         self._rebuild_regex()
 
     def _rebuild_regex(self) -> None:
-        escaped = [re.escape(m.target) for m in self._mounts]
+        # A file mount matches only as a whole path: "/home/agent/file.txt"
+        # must not rewrite the different file "/home/agent/file.txt.bak".
+        escaped = [
+            re.escape(m.target)
+            if m.target.endswith("/")
+            else re.escape(m.target) + r"(?![A-Za-z0-9_.\-])"
+            for m in self._mounts
+        ]
         if escaped:
             self._canonical_re = re.compile("|".join(escaped))
         else:
@@ -67,13 +75,19 @@ class PathTranslator:
         maps one canonical file to one host file, never a subtree).
         Raises ValueError if the path does not match any known mount.
         """
+        # Normalize first, so ".." and "." segments cannot smuggle a path
+        # out of the mount it textually starts in (or into a nested
+        # read-only mount) before the prefix match below.
+        normalized = posixpath.normpath(canonical_path)
+        if canonical_path.endswith("/") and not normalized.endswith("/"):
+            normalized += "/"
         for mount in self._mounts:
             if mount.target.endswith("/"):
-                if canonical_path.startswith(mount.target):
-                    relative = canonical_path[len(mount.target) :]
+                if normalized.startswith(mount.target):
+                    relative = normalized[len(mount.target) :]
                     assert mount.host_path is not None  # filtered in __init__
                     return mount.host_path / relative
-            elif canonical_path == mount.target:
+            elif normalized == mount.target:
                 assert mount.host_path is not None  # filtered in __init__
                 return mount.host_path
         raise ValueError(f"Path '{canonical_path}' does not match any session mount.")
@@ -122,9 +136,21 @@ class PathTranslator:
             return output
 
         result = output
-        for mount in self._mounts:
+        # Longest host path first, so a nested mount wins over its parent.
+        for mount in sorted(
+            self._mounts, key=lambda m: len(str(m.host_path)), reverse=True
+        ):
             assert mount.host_path is not None  # filtered in __init__
-            real_str = str(mount.host_path)
-            result = result.replace(real_str + "/", mount.target)
-            result = result.replace(real_str, mount.target.rstrip("/"))
+            real_str = str(mount.host_path).rstrip("/") or "/"
+            # Match a whole path only: a sibling such as "<host>_evil" or
+            # "<host>.bak" is a different path and must pass through intact.
+            pattern = re.compile(re.escape(real_str) + r"(/|(?![A-Za-z0-9_.\-]))")
+            result = pattern.sub(
+                lambda match, target=mount.target: (
+                    target
+                    if match.group(1) == "/" and target.endswith("/")
+                    else target.rstrip("/") + match.group(1)
+                ),
+                result,
+            )
         return result
