@@ -801,3 +801,29 @@ def test_table_node_serialization_keeps_numeric_looking_strings() -> None:
     deserialized = TableNode.from_dict(json_obj)
 
     assert deserialized.df.equals(df)
+
+
+def test_table_serialization_keeps_original_year_last_date_text() -> None:
+    dates = ["07/02/2027", "19/08/2027", "11/09/2027", "30/10/2027"]
+    df = DataFramePreprocessor().preprocess_table(pd.DataFrame({"date": dates}))
+    node = TableNode(df=df)
+    deserialized = TableNode.from_dict(json.loads(json.dumps(node.model_dump())))
+    assert deserialized.df["date"].tolist() == dates
+
+    row = TableRowNode(header=["date"], content=[dates[0]])
+    restored = TableRowNode.from_dict(json.loads(json.dumps(row.model_dump())))
+    assert restored.content == [dates[0]]
+    assert dates[0] in restored.get_content(metadata_mode=TreeMetadataMode.LLM)
+
+
+def test_serialization_keeps_year_last_text_but_restores_timestamps() -> None:
+    values = [
+        "11-09-2027",
+        "2027/09/11",
+        pd.Timestamp("2027-09-11"),
+        np.datetime64("2027-09-11"),
+    ]
+    row = TableRowNode(header=["text", "slash", "timestamp", "numpy"], content=values)
+    restored = TableRowNode.from_dict(json.loads(json.dumps(row.model_dump())))
+    assert restored.content[:2] == values[:2]
+    assert restored.content[2:] == [pd.Timestamp("2027-09-11")] * 2

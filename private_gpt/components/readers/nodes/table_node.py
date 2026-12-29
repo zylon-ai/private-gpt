@@ -8,9 +8,6 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field
 
-from private_gpt.components.ingest.processors.df_preprocessor import (
-    VALID_DATETIME_FORMATS,
-)
 from private_gpt.components.readers.nodes.tree_node import TreeMetadataMode, TreeNode
 from private_gpt.utils.dataframe import df_to_minimal_markdown
 
@@ -56,8 +53,9 @@ class NpEncoder:
         if isinstance(obj, str):
             # Numbers are kept as numbers by JSON, so a string is text from the
             # document ("01067", "1.10") and must not be parsed as a number.
-            # Only timestamps are encoded as strings.
-            if any(re.match(pattern, obj) for pattern in VALID_DATETIME_FORMATS):
+            # Timestamp encoders emit ISO dates or datetime strings. Other
+            # date-shaped strings are source text, not serialized timestamps.
+            if re.match(r"^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}:\d{2})", obj):
                 try:
                     return pd.Timestamp(obj)
                 except ValueError:

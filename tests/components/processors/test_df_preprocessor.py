@@ -182,6 +182,50 @@ def test_datetime_conversion() -> None:
     assert not pd.api.types.is_datetime64_any_dtype(result)
 
 
+@pytest.mark.parametrize(
+    "dates",
+    [
+        ["07/02/2027", "19/08/2027", "11/09/2027", "30/10/2027"],
+        ["07-02-2027", "19-08-2027", "11-09-2027", "30-10-2027"],
+        ["07/02/2027", "19/08/2027", "08/19/2027"],
+        ["07/02/2027", "19/08/2027", "2027-09-11"],
+        ["7/2/27", "19/8/27", "11/9/27"],
+    ],
+)
+def test_preserve_ambiguous_dates_when_column_contains_day_first_dates(
+    processor: DataFramePreprocessor, dates: list[str]
+) -> None:
+    # Without a declared locale, the original date is safer than a silent
+    # month-first guess. ISO dates in a mixed column also remain unchanged.
+    result = processor.preprocess_table(
+        pd.DataFrame({"date": dates, "id": range(len(dates))})
+    )
+    assert result["date"].tolist() == dates
+
+
+def test_preserving_ambiguous_dates_does_not_stringify_missing_cells(
+    processor: DataFramePreprocessor,
+) -> None:
+    dates = pd.Series([" 07/02/2027 ", "19/08/2027", None])
+    assert_series_equal(processor._convert_column(dates), dates)
+
+
+@pytest.mark.parametrize(
+    ("dates", "expected"),
+    [
+        (["02/07/2027", "08/19/2027"], ["2027-02-07", "2027-08-19"]),
+        (["2027-02-07", "2027-09-11"], ["2027-02-07", "2027-09-11"]),
+        (["19/08/2027", "30/10/2027"], ["2027-08-19", "2027-10-30"]),
+        (["02/02/2027", "19/08/2027"], ["2027-02-02", "2027-08-19"]),
+    ],
+)
+def test_unambiguous_or_month_first_dates_still_convert(
+    processor: DataFramePreprocessor, dates: list[str], expected: list[str]
+) -> None:
+    result = processor._convert_column(pd.Series(dates))
+    assert result.dt.strftime("%Y-%m-%d").tolist() == expected
+
+
 def test_empty_value_handling() -> None:
     """Test handling of various empty value formats."""
     processor = DataFramePreprocessor()

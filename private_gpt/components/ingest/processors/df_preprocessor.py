@@ -97,6 +97,21 @@ class DataFramePreprocessor:
 
         return datetime_count / len(non_empty) >= self.min_datetime_ratio
 
+    @staticmethod
+    def _has_ambiguous_date_order(column: Series[Any]) -> bool:
+        """Detect year-last dates whose order cannot safely be inferred."""
+        parts = (
+            column.dropna()
+            .astype(str)
+            .str.strip()
+            .str.extract(r"^(\d{1,2})([/-])(\d{1,2})\2(?:\d{2}|\d{4})$")
+        )
+        first = pd.to_numeric(parts[0])
+        second = pd.to_numeric(parts[2])
+        day_first = first.between(13, 31) & second.between(1, 12)
+        ambiguous = first.between(1, 12) & second.between(1, 12) & first.ne(second)
+        return bool(day_first.any() and ambiguous.any())
+
     def _convert_column(self, column: Series[Any]) -> Series[Any]:
         """Convert column to most appropriate data type."""
         missing_ratio = (
@@ -121,6 +136,11 @@ class DataFramePreprocessor:
 
         # Try datetime conversion
         if self._try_cast_to_datetime and self._is_datetime_column(column):
+            # The parser defaults to month-first. Evidence of day-first dates
+            # makes the ambiguous tokens unsafe to normalize without a locale.
+            # Keep the source values, including missing cells, intact.
+            if self._has_ambiguous_date_order(column):
+                return column
             with suppress(Exception):
                 datetime_column = pd.to_datetime(
                     column, errors="coerce", format="mixed", utc=True
