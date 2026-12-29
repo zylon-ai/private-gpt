@@ -61,6 +61,17 @@ def test_intraword_underscores_are_kept() -> None:
     )
 
 
+def test_escaped_emphasis_markers_are_kept() -> None:
+    # An escaped `*` or `_` is a literal character, not an emphasis delimiter.
+    for markdown in (r"5 \* 3 \* 2", r"set \_first and last\_ here", r"5 \* 3 *"):
+        assert MarkdownHelper.sanitize_markdown(markdown) == markdown
+
+    assert MarkdownHelper.sanitize_markdown(r"5 \* 3 is *not* 16") == (
+        r"5 \* 3 is not 16"
+    )
+    assert MarkdownHelper.sanitize_markdown(r"a\_b is _not_ c") == r"a\_b is not c"
+
+
 def test_inline_code_inside_link_is_restored() -> None:
     markdown = "See [`load_user_data`](https://example.com/load_user_data) **here**.\n"
 

@@ -46,10 +46,12 @@ class MarkdownHelper:
             # 3. Remove italic (*text* or _text_)
             if "*" in processed:
                 processed = re.sub(
-                    r"(?<!\*)\*(?!\*)(.*?)(?<!\*)\*(?!\*)", r"\1", processed
+                    r"(?<![*\\])\*(?!\*)(.*?)(?<![*\\])\*(?!\*)", r"\1", processed
                 )
             if "_" in processed:
-                processed = re.sub(r"(?<!\w)_(?!_)(.*?)(?<!_)_(?!\w)", r"\1", processed)
+                processed = re.sub(
+                    r"(?<![\w\\])_(?!_)(.*?)(?<![_\\])_(?!\w)", r"\1", processed
+                )
 
         # Handle list-specific formatting after removing text formatting
         # Remove excessive spaces from headings, lists, and blockquotes
