@@ -13,8 +13,13 @@ class HtmlReader(TextReader):
         soup = BeautifulSoup(html_content, "html.parser")
 
         # Remove common non-content elements
-        for element in soup(["script", "style", "meta", "link", "title", "head"]):
+        for element in soup(["script", "style", "title", "head"]):
             element.decompose()
+
+        # `<link>` and `<meta>` have no content, but html.parser can leave one open
+        # and put the rest of the page inside: only the tag goes.
+        for element in soup(["meta", "link"]):
+            element.unwrap()
 
         # Remove XBRL/XML namespace elements and hidden content
         for element in soup.find_all(
