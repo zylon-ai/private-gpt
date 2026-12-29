@@ -217,6 +217,36 @@ class TestMarkdownParser(unittest.TestCase):
         serialized = self._serialize_tree(self.parser.parse(markdown))
         assert serialized.strip() == "> Outer\n>> * Inner item"
 
+    def test_paragraph_keeps_backslashes(self) -> None:
+        """Backslashes of the document are text, not Markdown escapes."""
+        self._round_trip_test(r"Open C:\Users\ana\notes.txt")
+        self._round_trip_test(r"The mean is $\frac{1}{n}\sum_i x_i$")
+        self._round_trip_test(r"Run `grep \d+\.\d+ C:\logs` first")
+
+    def test_list_item_keeps_backslashes(self) -> None:
+        """Inline elements and paragraphs of a list item keep their backslashes."""
+        self._round_trip_test(r"* Run `C:\tools\build.exe` first")
+        markdown = "* Copy C:\\data\\raw\n\n* Set $\\alpha$"
+        serialized = self._serialize_tree(self.parser.parse(markdown))
+        assert r"Copy C:\data\raw" in serialized
+        assert r"Set $\alpha$" in serialized
+
+    def test_table_cell_keeps_backslashes(self) -> None:
+        """Inline elements of a table cell keep their backslashes."""
+        markdown = (
+            "| Name | Value |\n"
+            "| - | - |\n"
+            "| Pattern | `\\d+\\.\\d+` |\n"
+            "| Folder | **C:\\data\\raw** |"
+        )
+        self._round_trip_test(markdown)
+
+    def test_escaped_punctuation_is_unescaped(self) -> None:
+        """Markdown escapes of the document are resolved, not kept as text."""
+        markdown = r"Set MAX\_TOKENS to 5 \* 3 in version 1\.2 \#latest"
+        serialized = self._serialize_tree(self.parser.parse(markdown))
+        assert serialized.strip() == ("Set MAX_TOKENS to 5 * 3 in version 1.2 #latest")
+
     def test_typographic_replacements(self) -> None:
         """Test typographic replacements."""
         markdown = "(c) (C) (r) (R) (tm) (TM)\nSmart quotes: 'single' and \"double\""

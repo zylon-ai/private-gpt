@@ -30,7 +30,14 @@ if TYPE_CHECKING:
     from private_gpt.components.readers.nodes.tree_node import TreeNode
 
 
-_MD_CONVERTER = MarkdownConverter(heading_style="ATX")
+# The nodes hold plain text, so the converter must not add escapes. Removing them
+# afterwards would also remove the backslashes of the document (paths, LaTeX).
+_MD_CONVERTER = MarkdownConverter(
+    heading_style="ATX",
+    escape_asterisks=False,
+    escape_underscores=False,
+    escape_misc=False,
+)
 
 
 class MarkdownTreeNodeParser(TransformComponent):
@@ -113,9 +120,7 @@ class MarkdownTreeNodeParser(TransformComponent):
             if isinstance(child, NavigableString):
                 parts.append(str(child).strip())
             elif isinstance(child, Tag):
-                markdown = _MD_CONVERTER.process_tag(
-                    child, convert_as_inline=False
-                ).replace("\\", "")
+                markdown = _MD_CONVERTER.process_tag(child, convert_as_inline=False)
                 parts.append(markdown.strip())
         return " ".join(p for p in parts if p).strip()
 
@@ -280,7 +285,6 @@ class MarkdownTreeNodeParser(TransformComponent):
             return element
         else:
             markdown: str = _MD_CONVERTER.process_tag(element, convert_as_inline=False)
-            markdown = markdown.replace("\\", "")
             markdown = MarkdownHelper.sanitize_markdown(markdown)
             return markdown
 
