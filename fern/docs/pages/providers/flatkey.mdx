@@ -1,9 +1,9 @@
 ---
 title: "Flatkey"
-description: "Configure PrivateGPT with Flatkey for DeepSeek, Qwen, Kimi, GLM, MiniMax and Gemini chat models through one OpenAI-compatible base URL, with a separate embeddings server."
+description: "Configure PrivateGPT with the chat models of Flatkey, an AI infrastructure platform, through one OpenAI-compatible base URL, with a separate embeddings server."
 ---
 
-[Flatkey](https://flatkey.ai) is a hosted API gateway with an OpenAI-compatible endpoint at `https://router.flatkey.ai/v1`. One pay-as-you-go key covers chat models such as DeepSeek, Qwen, Kimi, GLM, MiniMax and Gemini. PrivateGPT uses it through the existing OpenAI-compatible integration.
+[Flatkey](https://flatkey.ai) is a hosted AI infrastructure platform. One pay-as-you-go key covers image (Nano Banana 3, GPT Image), video (Seedance, Kling) and text models. PrivateGPT uses the chat models, such as Gemini, DeepSeek and Qwen, at the OpenAI-compatible endpoint `https://router.flatkey.ai/v1`, through the existing OpenAI-compatible integration.
 
 Flatkey does not serve embedding models. This setup sends chat requests to Flatkey and keeps embeddings on your own embeddings server, for example a local [Ollama](/providers/ollama) instance.
 
