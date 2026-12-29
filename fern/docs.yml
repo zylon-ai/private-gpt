@@ -113,6 +113,9 @@ navigation:
           - page: Atlas Cloud
             slug: providers/atlascloud
             path: ./docs/pages/providers/atlascloud.mdx
+          - page: Flatkey
+            slug: providers/flatkey
+            path: ./docs/pages/providers/flatkey.mdx
       - section: Integrations
         skip-slug: true
         contents:
