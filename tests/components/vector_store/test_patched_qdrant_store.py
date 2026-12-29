@@ -1,6 +1,8 @@
 from unittest.mock import AsyncMock, Mock, call
 
 import pytest
+from llama_index.core.vector_stores.types import VectorStoreQuery
+from qdrant_client import models
 
 from private_gpt.components.vector_store.patched_qdrant_store import (
     PatchedQdrantVectorStore,
@@ -106,3 +108,30 @@ async def test_async_add_uses_bounded_batch_consumers() -> None:
         ],
         any_order=True,
     )
+
+
+@pytest.mark.parametrize(
+    ("hnsw_m", "expected"),
+    [(0, models.SearchParams(exact=True)), (16, None)],
+)
+async def test_a_search_is_exact_without_a_graph_over_the_whole_collection(
+    hnsw_m: int, expected: models.SearchParams | None
+) -> None:
+    client, async_client = Mock(), AsyncMock()
+    client.query_points.return_value = Mock(points=[])
+    async_client.query_points.return_value = Mock(points=[])
+    store = PatchedQdrantVectorStore(
+        client=client,
+        aclient=async_client,
+        collection_name="test",
+        logical_multitenancy=True,
+        group_id="group",
+        hnsw_m=hnsw_m,
+    )
+    query = VectorStoreQuery(query_embedding=[0.1, 0.2], similarity_top_k=3)
+
+    store.query(query)
+    await store.aquery(query)
+
+    for asked in (client.query_points, async_client.query_points):
+        assert asked.call_args.kwargs["search_params"] == expected
