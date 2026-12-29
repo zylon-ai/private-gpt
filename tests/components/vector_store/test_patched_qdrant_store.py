@@ -106,3 +106,45 @@ async def test_async_add_uses_bounded_batch_consumers() -> None:
         ],
         any_order=True,
     )
+
+
+def test_idf_embedding_models_resolves_on_qdrant_client_without_legacy_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """qdrant-client 1.21 dropped IDF_EMBEDDING_MODELS from qdrant_fastembed."""
+    import sys
+    import types
+
+    from private_gpt.components.vector_store.patched_qdrant_store import (
+        _idf_embedding_models,
+    )
+
+    legacy = types.ModuleType(
+        "qdrant_client.qdrant_fastembed"
+    )  # no IDF_EMBEDDING_MODELS
+    common = types.ModuleType("qdrant_client.fastembed_common")
+    common.IDF_EMBEDDING_MODELS = {"Qdrant/bm25"}  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "qdrant_client.qdrant_fastembed", legacy)
+    monkeypatch.setitem(sys.modules, "qdrant_client.fastembed_common", common)
+
+    assert _idf_embedding_models() == {"Qdrant/bm25"}
+
+
+def test_idf_embedding_models_falls_back_to_legacy_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sys
+    import types
+
+    from private_gpt.components.vector_store.patched_qdrant_store import (
+        _idf_embedding_models,
+    )
+
+    legacy = types.ModuleType("qdrant_client.qdrant_fastembed")
+    legacy.IDF_EMBEDDING_MODELS = {"Qdrant/bm25"}  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "qdrant_client.qdrant_fastembed", legacy)
+    monkeypatch.setitem(
+        sys.modules, "qdrant_client.fastembed_common", None
+    )  # ImportError
+
+    assert _idf_embedding_models() == {"Qdrant/bm25"}

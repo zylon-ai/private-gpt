@@ -77,6 +77,24 @@ _JITTER = (5, 25)
 _COLLECTION_INITIALIZED: dict[str, bool] = {}
 
 
+def _idf_embedding_models() -> set[str]:
+    """Names of the sparse fastembed models that need the IDF modifier.
+
+    qdrant-client >= 1.21 moved ``IDF_EMBEDDING_MODELS`` from
+    ``qdrant_client.qdrant_fastembed`` to ``qdrant_client.fastembed_common``;
+    older releases expose it from both places.
+    """
+    try:
+        from qdrant_client.fastembed_common import (  # ty:ignore[unresolved-import]
+            IDF_EMBEDDING_MODELS,
+        )
+    except ImportError:
+        from qdrant_client.qdrant_fastembed import (  # ty:ignore[unresolved-import]
+            IDF_EMBEDDING_MODELS,
+        )
+    return set(IDF_EMBEDDING_MODELS)
+
+
 class PatchedQdrantVectorStore(QdrantVectorStore):
     """QdrantVectorStore impl. that ensures collection creation to prevent crashes.
 
@@ -237,9 +255,7 @@ class PatchedQdrantVectorStore(QdrantVectorStore):
             return
 
         if not self._client.collection_exists(collection_name=collection_name):
-            from qdrant_client.qdrant_fastembed import (  # ty:ignore[unresolved-import]
-                IDF_EMBEDDING_MODELS,
-            )
+            idf_embedding_models = _idf_embedding_models()
 
             # Create collection with config
             dense_config = models.VectorParams(
@@ -249,7 +265,7 @@ class PatchedQdrantVectorStore(QdrantVectorStore):
                 index=rest.SparseIndexParams(on_disk=on_disk),
                 modifier=(
                     rest.Modifier.IDF
-                    if self.fastembed_sparse_model in IDF_EMBEDDING_MODELS
+                    if self.fastembed_sparse_model in idf_embedding_models
                     else None
                 ),
             )
