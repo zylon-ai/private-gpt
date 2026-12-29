@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import posixpath
 import shutil
 import sys
 import tempfile
@@ -47,8 +48,13 @@ class BashExecutorSandbox(SandboxSession):
         self._env = env
 
     def _assert_writable(self, path: str) -> None:
+        # Compare the normalized path, so "/home/agent/./data/x" cannot
+        # slip past a read-only "/home/agent/data/" mount.
+        normalized = posixpath.normpath(path)
         for prefix in self._readonly:
-            if path.startswith(prefix):
+            if normalized == prefix.rstrip("/") or normalized.startswith(
+                prefix if prefix.endswith("/") else prefix + "/"
+            ):
                 raise ValueError(f"Path '{path}' is in a read-only mount ('{prefix}').")
 
     async def exec(
