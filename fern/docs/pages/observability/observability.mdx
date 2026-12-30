@@ -50,6 +50,24 @@ service:
       exporters: [otlphttp]
 ```
 
+To replay PrivateGPT traces to [LogBrew](https://logbrew.co) over OTLP/HTTP, point the OpenTelemetry Collector at `https://api.logbrew.co` with your project ingest key in `x-logbrew-key`. LogBrew includes a generous free tier, no card needed, and AI coding agents can query exported traces through the [LogBrew MCP server](https://docs.logbrew.co/guides/mcp) at `https://logbrew.co/mcp`. Use `otlphttp` instead of `otlp_http` on Collector versions before 0.144.0, and see the [LogBrew OpenTelemetry Collector guide](https://docs.logbrew.co/guides/opentelemetry-collector) for full pipeline options:
+
+```yaml
+receivers:
+  otlpjsonfile:
+    include: [/var/lib/private-gpt/traces/traces.jsonl*]
+exporters:
+  otlp_http/logbrew:
+    endpoint: https://api.logbrew.co
+    compression: gzip
+    headers:
+      x-logbrew-key: ${env:LOGBREW_INGEST_KEY}
+service:
+  pipelines:
+    traces:
+      receivers: [otlpjsonfile]
+      exporters: [otlp_http/logbrew]
+```
 It also reads well with `jq`, e.g. the span names of each batch:
 
 ```bash
