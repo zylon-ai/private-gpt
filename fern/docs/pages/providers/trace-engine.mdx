@@ -1,0 +1,86 @@
+---
+title: "Trace Engine"
+description: "Run PrivateGPT's chat models on any of the computers you own."
+---
+
+[Trace Engine](https://github.com/YourTraceApps/trace-engine) is a free, open-source app that connects the Mac, Windows and Linux computers you own. PrivateGPT talks to it on your own computer, and the model can run on any of them.
+
+## Capabilities with PrivateGPT
+
+| Capability | Status |
+|---|---|
+| Model discovery (`/v1/models`) | ✅ |
+| Tokenizer endpoint (`/tokenize`) | ❌ |
+| Embeddings | ❌ use a separate server |
+| Tool / function calling | ✅ model-dependent |
+| Streaming | ✅ |
+| Vision / image input | ✅ model-dependent |
+
+---
+
+## Setup
+
+<Steps>
+  <Step title="Install Trace Engine">
+    Install it from the [releases page](https://github.com/YourTraceApps/trace-engine/releases) on the computer that runs PrivateGPT, open it, and add at least one model.
+  </Step>
+
+  <Step title="Get a key">
+    Trace Engine gives each app its own key once you approve it. With Trace Engine open and Python 3 installed, run:
+
+    ```bash
+    curl -fsSLO https://raw.githubusercontent.com/YourTraceApps/trace-engine/v0.4.2/kit/python/trace_connect.py
+    python3 -c 'from trace_connect import connect; print(*connect("PrivateGPT", on_code=print), sep="\n")'
+    ```
+
+    It prints a short code. Approve the same code in Trace Engine, and it prints the address and the key.
+  </Step>
+
+  <Step title="Start an embeddings server">
+    PrivateGPT needs embeddings to search your documents. For example, with [Ollama](/providers/ollama):
+
+    ```bash
+    ollama pull mxbai-embed-large
+    ```
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    Set `PGPT_LLM_DEFAULT` to a model you have in Trace Engine.
+
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=http://127.0.0.1:47631/v1 \
+          OPENAI_API_KEY=your-trace-engine-key \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT=gemma4:e4b \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          private-gpt serve
+        ```
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=http://127.0.0.1:47631/v1 \
+          OPENAI_API_KEY=your-trace-engine-key \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT=gemma4:e4b \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+
+    <Note>
+      Trace Engine only answers apps running directly on the same computer, so use one of these rather than the Docker image.
+    </Note>
+  </Step>
+</Steps>
+
+---
+
+## Notes
+
+- To see the model names, run `curl http://127.0.0.1:47631/v1/models -H "Authorization: Bearer your-trace-engine-key"`.
+- Online models you add in Trace Engine are listed as `cloud/...`. If you choose one, your prompts and document excerpts go to that provider.
