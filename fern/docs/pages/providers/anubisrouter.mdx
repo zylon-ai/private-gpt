@@ -1,0 +1,109 @@
+---
+title: "Anubis Router"
+description: "Configure PrivateGPT with Anubis Router for OpenAI-compatible chat models and a separate local embeddings server."
+---
+
+[Anubis Router](https://anubisrouter.com) is a hosted, OpenAI-compatible gateway for chat models from several labs at `https://api.anubisrouter.com/v1`. PrivateGPT can use it through the existing OpenAI-compatible integration.
+
+Anubis Router serves chat models and does not provide an embeddings endpoint. This setup sends chat requests to Anubis Router and keeps embeddings on your existing embedding setup, for example a local [Ollama](/providers/ollama) server. It does not require a new PrivateGPT backend.
+
+## Setup
+
+<Steps>
+  <Step title="Create a key and choose a chat model">
+    1. Create an API key in the [Anubis Router console](https://anubisrouter.com/console/keys).
+    2. Set `ANUBIS_ROUTER_API_KEY` in your environment or `.env` file. Keep the secret out of committed files.
+
+    ```bash
+    export ANUBIS_ROUTER_API_KEY="your-anubis-router-api-key"
+    ```
+
+    3. List the models your key can use and pick the exact ID of one of them:
+
+    ```bash
+    curl https://api.anubisrouter.com/v1/models \
+      -H "Authorization: Bearer $ANUBIS_ROUTER_API_KEY"
+    ```
+
+    ```bash
+    export ANUBIS_ROUTER_MODEL="deepseek/deepseek-v4.1-flash"
+    ```
+
+    Model IDs include the lab prefix, for example `deepseek/deepseek-v4.1-flash`. The catalog changes over time, so check it before pinning an ID. See the [Anubis Router docs](https://anubisrouter.com/docs) for the API reference.
+  </Step>
+
+  <Step title="Start a local embeddings server">
+    Skip this step if you already have an embeddings server. Otherwise, start Ollama and pull the embeddings model:
+
+    ```bash
+    ollama pull mxbai-embed-large
+    ```
+
+    These examples use Ollama's OpenAI-compatible API at `http://localhost:11434/v1`, with the separate placeholder key `ollama`.
+  </Step>
+
+  <Step title="Run PrivateGPT">
+    <Tabs>
+      <Tab title="Package install">
+        ```bash
+        OPENAI_API_BASE=https://api.anubisrouter.com/v1 \
+          OPENAI_API_KEY="$ANUBIS_ROUTER_API_KEY" \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT="$ANUBIS_ROUTER_MODEL" \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          private-gpt serve
+        ```
+      </Tab>
+      <Tab title="Docker">
+        ```bash
+        docker run -p 8080:8080 \
+          -e OPENAI_API_BASE=https://api.anubisrouter.com/v1 \
+          -e OPENAI_API_KEY="$ANUBIS_ROUTER_API_KEY" \
+          -e OPENAI_EMBEDDING_API_BASE=http://host.docker.internal:11434/v1 \
+          -e OPENAI_EMBEDDING_API_KEY=ollama \
+          -e PGPT_LLM_DEFAULT="$ANUBIS_ROUTER_MODEL" \
+          -e PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          zylonai/private-gpt:latest
+        ```
+
+        `host.docker.internal` is provided by Docker Desktop. On Linux Docker Engine, add `--add-host=host.docker.internal:host-gateway`. Ollama must listen on an address reachable from the container.
+      </Tab>
+      <Tab title="uv (local)">
+        ```bash
+        OPENAI_API_BASE=https://api.anubisrouter.com/v1 \
+          OPENAI_API_KEY="$ANUBIS_ROUTER_API_KEY" \
+          OPENAI_EMBEDDING_API_BASE=http://localhost:11434/v1 \
+          OPENAI_EMBEDDING_API_KEY=ollama \
+          PGPT_LLM_DEFAULT="$ANUBIS_ROUTER_MODEL" \
+          PGPT_EMBEDDING_DEFAULT=mxbai-embed-large \
+          uv run private-gpt serve
+        ```
+      </Tab>
+    </Tabs>
+
+    Follow the corresponding [installation guide](/installation/package) first, including PrivateGPT's other required services.
+  </Step>
+</Steps>
+
+## Model limits and capabilities
+
+- Use the model ID returned by `/v1/models` unchanged, including the lab prefix.
+- `/v1/models` returns model IDs without a context length, so discovery falls back to PrivateGPT's default window of 128,000 tokens. To use the model's own limit, set `context_window` in a [model profile](/configuration/advanced):
+
+```yaml
+# settings-model.yaml
+llm:
+  default_model: deepseek/deepseek-v4.1-flash
+
+models:
+  - name: deepseek/deepseek-v4.1-flash
+    type: llm
+    mode: openai
+    context_window: 512000
+    support_tools: true
+    support_reasoning: true
+```
+
+- Tools, reasoning, and image input depend on the selected model. Each model's page in the [model list](https://anubisrouter.com/models) shows its limits.
+- The examples keep embeddings on a separate server. Retrieved document excerpts included in a chat prompt are still sent to the hosted API.

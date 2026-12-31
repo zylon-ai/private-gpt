@@ -113,6 +113,9 @@ navigation:
           - page: Atlas Cloud
             slug: providers/atlascloud
             path: ./docs/pages/providers/atlascloud.mdx
+          - page: Anubis Router
+            slug: providers/anubisrouter
+            path: ./docs/pages/providers/anubisrouter.mdx
       - section: Integrations
         skip-slug: true
         contents:
