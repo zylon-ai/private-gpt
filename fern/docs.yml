@@ -113,6 +113,9 @@ navigation:
           - page: Atlas Cloud
             slug: providers/atlascloud
             path: ./docs/pages/providers/atlascloud.mdx
+          - page: Scrokroad
+            slug: providers/scrokroad
+            path: ./docs/pages/providers/scrokroad.mdx
       - section: Integrations
         skip-slug: true
         contents:
