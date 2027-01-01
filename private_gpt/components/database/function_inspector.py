@@ -286,6 +286,12 @@ class DatabaseFunctionsInspector(DatabaseObjectInspector):
                     parameter.comment = None
                     assert current_function.parameters is not None
                     current_function.parameters.append(parameter)
+                elif param_direction == "C" and param_type:
+                    # LUW reports an unnamed scalar return as a result column.
+                    assert current_function.return_types is not None
+                    current_function.return_types.append(
+                        f"{param_name} {param_type}" if param_name else param_type
+                    )
                 elif param_direction == "R" and param_type:
                     assert current_function.return_types is not None
                     current_function.return_types.append(
