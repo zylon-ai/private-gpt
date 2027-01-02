@@ -73,6 +73,7 @@ class ParsedSkillDocument(BaseModel):
 
 
 def parse_skill_markdown(skill_markdown: str) -> ParsedSkillDocument:
+    skill_markdown = skill_markdown.removeprefix("\ufeff")
     match = _FRONTMATTER_RE.match(skill_markdown)
     if not match:
         raise SkillDomainError(
