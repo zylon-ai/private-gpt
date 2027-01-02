@@ -1,0 +1,62 @@
+---
+title: Infron
+description: "Configure one Infron chat model and a separate local Ollama embedding model in a PrivateGPT profile."
+---
+
+[Infron](https://infron.ai/docs/frameworks-and-integrations/openai-sdk) exposes Chat Completions and a [catalog](https://llm.onerouter.pro/v1/models) that also lists image, audio and video models. This profile turns off discovery so PrivateGPT only registers the two models you choose.
+
+<Note>
+  Embeddings run locally. Chat requests go to Infron, including any document excerpts that PrivateGPT adds to a prompt. Use a fresh index when changing embedding models.
+</Note>
+
+## Set up the profile
+
+Start [Ollama](/providers/ollama) on the same host as PrivateGPT and run `ollama pull nomic-embed-text`. Set `INFRON_API_KEY` in your environment. Keep the key out of the profile and version control.
+
+From a [local source checkout](/installation/local), save this file as `settings-infron.yaml` next to `settings.yaml`.
+
+```yaml
+openai:
+  api_base: https://llm.onerouter.pro/v1
+  api_key: ${INFRON_API_KEY}
+  embedding_api_base: http://127.0.0.1:11434/v1
+  embedding_api_key: ollama
+
+llm:
+  auto_discover_models: false
+  default_model: qwen/qwen3.6-plus
+
+embedding:
+  auto_discover_models: false
+  default_model: nomic-embed-text
+
+models:
+  - name: qwen/qwen3.6-plus
+    type: llm
+    mode: openai
+    api_type: chat_completions
+    prompt_style: chat
+    tokenizer_mode: estimator
+    context_window: 8192
+  - name: nomic-embed-text
+    type: embedding
+    mode: openai
+    context_window: 2048
+    embed_dim: 768
+```
+
+Keep `embedding_api_key: ollama` even if your local server ignores authentication. An empty embedding key lets the client reuse the chat key. The embedding dimension matches the [Ollama model](https://ollama.com/library/nomic-embed-text:latest/blobs/970aa74c0a90).
+
+## Start and check PrivateGPT
+
+```bash
+PGPT_PROFILES=infron uv run --extra core private-gpt serve --host 127.0.0.1 --port 8080
+```
+
+In another terminal, check the local model list without sending a prompt.
+
+```bash
+curl -fsS http://127.0.0.1:8080/v1/models
+```
+
+Look for `qwen/qwen3.6-plus`. To switch chat models, choose an ID with text input, text output and `openai` in `supported_endpoint_types`. Copy the full ID into both `llm.default_model` and the LLM's `name`, then restart PrivateGPT. The `8192` context window is a local limit for this example.
