@@ -13,6 +13,15 @@ from private_gpt.components.skills.parser import SkillFrontmatter, parse_skill_m
 _SKILL_FIXTURES = Path(__file__).parents[2] / "fixtures" / "skills"
 
 
+def test_parses_skill_saved_as_utf8_with_bom() -> None:
+    skill = "\ufeff---\r\nname: example-skill\r\ndescription: A skill\r\n---\r\nBody"
+
+    parsed = parse_skill_markdown(skill)
+
+    assert parsed.frontmatter.name == "example-skill"
+    assert parsed.body == "Body"
+
+
 def test_parses_unquoted_multiline_description_with_colons() -> None:
     skill = """---
 name: blog-post-generator
